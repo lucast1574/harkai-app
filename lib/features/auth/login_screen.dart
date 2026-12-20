@@ -147,7 +147,23 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _LoginIntro(register: register),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        register ? 'Crea tu cuenta' : 'Inicia sesión',
+                        style: theme.textTheme.headlineMedium?.copyWith(
+                          color: colors.onSurface,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Para publicar reportes y conversar con tus vecinos.',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
                     const SizedBox(height: 24),
                     Form(
                       key: form,
@@ -269,57 +285,6 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _LoginIntro extends StatelessWidget {
-  const _LoginIntro({required this.register});
-
-  final bool register;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  register ? 'Crea tu cuenta' : 'Inicia sesión',
-                  style: theme.textTheme.headlineMedium?.copyWith(
-                    color: colors.onSurface,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Para publicar reportes y conversar con tus vecinos.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 16),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: Image.asset(
-            'assets/images/login_barrio.webp',
-            width: 104,
-            height: 104,
-            fit: BoxFit.cover,
-            excludeFromSemantics: true,
-          ),
-        ),
-      ],
     );
   }
 }
