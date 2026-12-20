@@ -73,10 +73,10 @@ void main() {
           ),
         ),
       );
-      expect(find.text('harkai'), findsOneWidget);
+      expect(find.text('harkai.', findRichText: true), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pump();
-      expect(find.text('harkai'), findsNothing);
+      expect(find.text('harkai.', findRichText: true), findsNothing);
       expect(find.text('Mapa'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },

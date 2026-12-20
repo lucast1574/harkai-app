@@ -69,6 +69,7 @@ class ForegroundLocation with WidgetsBindingObserver {
                       allowBackgroundLocationUpdates: false,
                     )
                   : AndroidSettings(
+                      forceLocationManager: !requestPermission,
                       accuracy: LocationAccuracy.high,
                       distanceFilter: 5,
                       intervalDuration: const Duration(seconds: 5),
@@ -93,7 +94,7 @@ class ForegroundLocation with WidgetsBindingObserver {
       }
       // Subscribe first so a slow or timed-out one-shot fix cannot block updates.
       try {
-        final position = await currentLocation();
+        final position = await currentLocation(interactive: requestPermission);
         if (disposed || !active || version != generation) return false;
         if (!receivedPosition) await onPosition(position);
       } catch (error) {

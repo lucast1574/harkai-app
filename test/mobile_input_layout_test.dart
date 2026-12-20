@@ -1,11 +1,52 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:harkai/core/theme.dart';
+import 'package:harkai/shared/widgets.dart';
+import 'package:harkai/shared/keyboard_exit.dart';
 import 'package:harkai/features/business/business_editor.dart';
 import 'package:harkai/features/business/business_point.dart';
 import 'package:harkai/features/community/district_chat_composer.dart';
 
 void main() {
+  testWidgets('Listo and tapping outside preserve ordinary and search text', (
+    tester,
+  ) async {
+    final name = TextEditingController();
+    addTearDown(name.dispose);
+    var search = '';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              const Text('Fuera del campo'),
+              AppField(label: 'Nombre', controller: name),
+              AppSearchField(
+                hint: 'Buscar',
+                onChanged: (value) => search = value,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextFormField), 'Valeria');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Listo'));
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, false);
+    expect(name.text, 'Valeria');
+
+    final searchField = find.widgetWithText(TextField, 'Buscar');
+    await tester.enterText(searchField, 'San Borja');
+    await tester.tap(find.text('Fuera del campo'));
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, false);
+    expect(search, 'San Borja');
+    expect(find.text('San Borja'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final brightness in Brightness.values) {
     testWidgets(
       'small-screen inputs remain reachable with large text: $brightness',

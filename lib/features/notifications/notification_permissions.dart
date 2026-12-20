@@ -6,8 +6,7 @@ import '../location/location_service.dart';
 import 'device_permissions.dart';
 
 class NotificationPermissions extends StatefulWidget {
-  final bool sheet;
-  const NotificationPermissions({super.key, this.sheet = false});
+  const NotificationPermissions({super.key});
   @override
   State<NotificationPermissions> createState() =>
       _NotificationPermissionsState();
@@ -60,7 +59,6 @@ class _NotificationPermissionsState extends State<NotificationPermissions>
         } else {
           await app.notifications.tracking.start();
         }
-        if (mounted && widget.sheet && !busy) Navigator.pop(context);
       }
     } catch (_) {
       if (mounted) {
@@ -156,7 +154,7 @@ class _NotificationPermissionsState extends State<NotificationPermissions>
     final content = SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         24,
-        widget.sheet ? 0 : 16,
+        16,
         24,
         MediaQuery.paddingOf(context).bottom + 20,
       ),
@@ -290,21 +288,12 @@ class _NotificationPermissionsState extends State<NotificationPermissions>
               ),
             ),
           ),
-          if (widget.sheet)
-            Center(
-              child: TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Ahora no'),
-              ),
-            ),
         ],
       ),
     );
-    return widget.sheet
-        ? content
-        : Scaffold(
-            appBar: AppBar(title: const Text('Permisos del teléfono')),
-            body: content,
-          );
+    return Scaffold(
+      appBar: AppBar(title: const Text('Permisos del teléfono')),
+      body: content,
+    );
   }
 }

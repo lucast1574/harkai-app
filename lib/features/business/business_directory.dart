@@ -93,7 +93,7 @@ class _BusinessDirectoryState extends State<BusinessDirectory> {
       context,
       MaterialPageRoute(
         builder: (_) => Scaffold(
-          appBar: AppBar(title: const Text('Tu punto en el mapa')),
+          appBar: AppBar(title: const Text('Mis negocios')),
           body: const BusinessDirectory(own: true),
         ),
       ),
@@ -152,7 +152,7 @@ class _BusinessDirectoryState extends State<BusinessDirectory> {
         padding: const EdgeInsets.all(20),
         children: [
           Text(
-            widget.own ? 'Mis negocios' : 'Tu lugar en la comunidad',
+            widget.own ? 'Mis negocios' : 'Negocios del barrio',
             style: Theme.of(context).textTheme.headlineSmall,
           ),
           const SizedBox(height: 8),

@@ -12,6 +12,9 @@ import 'package:harkai/core/app_controller.dart';
 import 'package:harkai/core/app_scope.dart';
 import 'package:harkai/core/theme.dart';
 import 'package:harkai/features/navigation/app_shell.dart';
+import 'package:harkai/features/navigation/app_navigation_bar.dart';
+import 'package:harkai/features/map/map_target_preview.dart';
+import 'package:harkai/features/reports/map_report_sheet.dart';
 import 'package:harkai/features/map/community_map.dart';
 import 'package:harkai/features/map/map_target.dart';
 import 'package:harkai/features/map/map_target_sheet.dart';
@@ -57,41 +60,48 @@ void main() {
     expect(find.text('Chat'), findsNothing);
     expect(
       find.descendant(
-        of: find.byType(NavigationBar),
+        of: find.byType(AppNavigationBar),
         matching: find.text('Mascotas'),
       ),
       findsOneWidget,
     );
     expect(find.byType(FloatingActionButton), findsNothing);
     expect(find.text('Cuenta'), findsNothing);
+    expect(find.byType(MapReportSheet), findsNothing);
     expect(
-      tester.widget<NavigationBar>(find.byType(NavigationBar)).destinations,
-      hasLength(4),
+      tester.getSize(find.byType(CommunityMap)).height / 844,
+      greaterThan(.85),
     );
+    await tester.tap(find.text('Reportar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(find.byType(MapReportSheet), findsOneWidget);
+    await tester.tap(find.byTooltip('Cerrar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
     await tester.tap(find.text('Comunidad').last);
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
     expect(find.byType(CommunityMap), findsNothing);
+    await tester.tap(find.text('Chat del distrito'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
     expect(find.byType(DistrictChat), findsOneWidget);
-    expect(find.text('Chat del distrito'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pump();
     expect(find.byType(CommunityMap), findsOneWidget);
     await tester.tap(find.text('Mascotas').last);
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
     expect(find.byType(PetsScreen), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pump();
-    final helpButton = find.byTooltip('Centros de ayuda cercanos');
-    final helpStyle = tester
-        .widget<IconButton>(
-          find.byWidgetPredicate(
-            (w) => w is IconButton && w.tooltip == 'Centros de ayuda cercanos',
-          ),
-        )
-        .style!;
-    expect(helpStyle.fixedSize!.resolve({}), const Size(40, 40));
-    await tester.tap(helpButton);
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byTooltip('Ayuda'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.tap(find.text('Centros de ayuda cercanos'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
     expect(find.byType(SupportDirectory), findsOneWidget);
     expect(find.byType(CommunityMap), findsNothing);
     const place = SupportPlace(
@@ -109,7 +119,12 @@ void main() {
     tester
         .widget<SupportDirectory>(find.byType(SupportDirectory))
         .onMap(MapTarget.place(place));
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(find.byType(MapTargetPreview), findsOneWidget);
+    expect(find.byType(MapTargetSheet), findsNothing);
+    await tester.tap(find.text('Ver detalle'));
+    await tester.pump();
     expect(find.byType(MapTargetSheet), findsOneWidget);
     expect(
       tester
@@ -123,6 +138,83 @@ void main() {
     expect(find.byType(AppShell), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
+  testWidgets('map requests every category and follows public result pages', (
+    tester,
+  ) async {
+    final queries = <Uri>[];
+    final controller = AppController(
+      ApiClient(
+        transport: MockClient((request) async {
+          final uri = request.url;
+          final next = uri.queryParameters['cursor'] == 'next-page';
+          if (uri.path.endsWith('/incidents')) queries.add(uri);
+          return http.Response(
+            jsonEncode({
+              'covered': true,
+              'items': uri.path.endsWith('/incidents')
+                  ? [
+                      {
+                        'id': next ? 'fire' : 'pet',
+                        'type': next ? 'fire' : 'pet',
+                        'description': 'Reporte de ejemplo',
+                        'status': 'active',
+                        'latitude': -12.0464,
+                        'longitude': -77.0428,
+                        'created_at': DateTime.now().toUtc().toIso8601String(),
+                        'verified': false,
+                      },
+                    ]
+                  : [],
+              if (uri.path.endsWith('/incidents') && !next)
+                'next_cursor': 'next-page',
+            }),
+            200,
+          );
+        }),
+      ),
+    )..loading = false;
+    await tester.pumpWidget(
+      AppScope(
+        controller: controller,
+        child: const MaterialApp(home: AppShell()),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    final map = tester.widget<CommunityMap>(find.byType(CommunityMap));
+    expect(map.incidents.map((incident) => incident.type), ['pet', 'fire']);
+    expect(queries.map((uri) => uri.queryParameters['cursor']), [
+      null,
+      'next-page',
+    ]);
+    expect(
+      queries.every((uri) => !uri.queryParameters.containsKey('type')),
+      true,
+    );
+    expect(find.text('Reporte de ejemplo'), findsNothing);
+    map.onReport!(map.incidents.last);
+    await tester.pump();
+    expect(find.byType(MapTargetPreview), findsOneWidget);
+    tester.widget<CommunityMap>(find.byType(CommunityMap)).onBackgroundTap!();
+    await tester.pump();
+    expect(find.byType(MapTargetPreview), findsNothing);
+    final camera = tester
+        .widget<FlutterMap>(find.byType(FlutterMap))
+        .mapController!
+        .camera;
+    const explored = LatLng(-8.1116, -79.0287);
+    tester.widget<CommunityMap>(find.byType(CommunityMap)).onViewportChanged!(
+      camera.withPosition(center: explored),
+      true,
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(queries.last.queryParameters['lat'], '${explored.latitude}');
+    expect(queries.last.queryParameters['lng'], '${explored.longitude}');
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'a directory destination draws a reference line on the primary map',
     (tester) async {
@@ -210,9 +302,7 @@ void main() {
     expect(camera.center.longitude, closeTo(point.longitude, .00001));
     await tester.pumpWidget(const SizedBox());
   });
-  testWidgets('location focus zooms above the expanded reporting panel', (
-    tester,
-  ) async {
+  testWidgets('location focus accounts for map overlays', (tester) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);

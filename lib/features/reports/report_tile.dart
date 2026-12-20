@@ -5,7 +5,7 @@ import '../../core/app_scope.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets.dart';
 
-String _relativeTime(DateTime date) {
+String reportRelativeTime(DateTime date) {
   final diff = DateTime.now().difference(date);
   if (diff.inMinutes < 1) return 'Ahora';
   if (diff.inMinutes < 60) return 'Hace ${diff.inMinutes} min';
@@ -102,7 +102,7 @@ class ReportTile extends StatelessWidget {
                               style: TextStyle(color: Color(0xff94a3b8)),
                             ),
                             Text(
-                              _relativeTime(incident.createdAt),
+                              reportRelativeTime(incident.createdAt),
                               style: const TextStyle(
                                 fontSize: 12,
                                 color: Color(0xff64748b),

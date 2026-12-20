@@ -190,6 +190,7 @@ class _CreateReportState extends State<CreateReport> {
       ),
       body: SafeArea(
         child: ListView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 36),
           children: [
             Container(

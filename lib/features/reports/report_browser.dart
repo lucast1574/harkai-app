@@ -1,10 +1,10 @@
-import '../map/map_glass_surface.dart';
 import 'dart:async';
 import '../map/map_target.dart';
 import '../map/map_target_sheet.dart';
 import '../business/business_point.dart';
 import '../../shared/app_choice_field.dart';
 import 'report_categories.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
@@ -12,7 +12,8 @@ import '../../core/app_scope.dart';
 import '../../core/models.dart';
 import '../../shared/widgets.dart';
 import '../map/map_location_header.dart';
-import '../map/map_category_filters.dart';
+import '../map/map_district_picker.dart';
+import '../map/map_target_preview.dart';
 import '../help/coverage_notice.dart';
 import '../help/emergency_sheet.dart';
 import '../help/nearby_support_card.dart';
@@ -26,7 +27,6 @@ import '../map/community_map.dart';
 import 'report_detail.dart';
 import 'report_repository.dart';
 import 'report_tile.dart';
-import 'map_report_sheet.dart';
 
 class ReportBrowser extends StatefulWidget {
   final String title, fixedType;
@@ -35,11 +35,8 @@ class ReportBrowser extends StatefulWidget {
   final ValueChanged<MapTarget>? onMapTarget;
   final bool history, alerts, showMap, homeMode;
   final int initialRadius;
-  final VoidCallback? onOpenDrawer;
   final VoidCallback? onOpenProfile;
   final ValueChanged<int>? onSelectSection;
-  final Future<bool> Function({String? initialType, LatLng? initialPoint})?
-  onCreateReport;
 
   const ReportBrowser({
     super.key,
@@ -53,10 +50,8 @@ class ReportBrowser extends StatefulWidget {
     this.showMap = true,
     this.homeMode = false,
     this.initialRadius = 1000,
-    this.onOpenDrawer,
     this.onOpenProfile,
     this.onSelectSection,
-    this.onCreateReport,
   });
 
   @override
@@ -65,6 +60,7 @@ class ReportBrowser extends StatefulWidget {
 
 class _ReportBrowserState extends State<ReportBrowser> {
   MapTarget? selectedTarget;
+  bool detailsOpen = false;
   @override
   void initState() {
     super.initState();
@@ -77,6 +73,7 @@ class _ReportBrowserState extends State<ReportBrowser> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.mapTarget != widget.mapTarget) {
       selectedTarget = widget.mapTarget;
+      detailsOpen = false;
     }
   }
 
@@ -121,8 +118,12 @@ class _ReportBrowserState extends State<ReportBrowser> {
   int focusRequest = 0;
   bool focusedOnArrival = false;
   bool locating = false;
-  double sheetExtent = .16;
-  Timer? refreshTimer;
+  Timer? refreshTimer, viewportTimer;
+  LatLng? viewportCenter;
+  int? viewportRadius;
+
+  LatLng get queryCenter => viewportCenter ?? center;
+  int get queryRadius => viewportRadius ?? radius;
 
   @override
   void didChangeDependencies() {
@@ -151,9 +152,9 @@ class _ReportBrowserState extends State<ReportBrowser> {
         });
       }
       Future.microtask(() async {
-        unawaited(load());
+        if (!widget.homeMode) unawaited(load());
         if (!widget.history) {
-          await location!.start(requestPermission: widget.homeMode);
+          await location!.start();
         }
       });
     }
@@ -161,10 +162,15 @@ class _ReportBrowserState extends State<ReportBrowser> {
 
   Future<int> load({bool more = false, bool background = false}) async {
     if (!mounted ||
-        (!widget.history && userPosition == null && cachedPosition == null)) {
+        (!widget.homeMode &&
+            !widget.history &&
+            userPosition == null &&
+            cachedPosition == null)) {
       return 0;
     }
     final version = ++generation;
+    final point = queryCenter;
+    final distance = queryRadius;
     setState(() {
       busy = true;
       error = null;
@@ -184,12 +190,13 @@ class _ReportBrowserState extends State<ReportBrowser> {
     try {
       if (widget.homeMode) unawaited(loadBusinesses(version));
       if (!mounted || version != generation) return 0;
-      final page = await ReportRepository(AppScope.of(context).api).list(
-        latitude: center.latitude,
-        longitude: center.longitude,
-        radius: radius,
-        type: type,
-        cursor: more ? cursor : null,
+      final repository = ReportRepository(AppScope.of(context).api);
+      Future<ReportPage> fetch(String? nextCursor) => repository.list(
+        latitude: point.latitude,
+        longitude: point.longitude,
+        radius: distance,
+        type: widget.homeMode ? '' : type,
+        cursor: nextCursor,
         history: widget.history,
         archive: !widget.homeMode,
         alerts: widget.alerts,
@@ -201,13 +208,27 @@ class _ReportBrowserState extends State<ReportBrowser> {
             ? DateTime.now().subtract(const Duration(days: 3))
             : null,
       );
+      final firstPage = await fetch(more ? cursor : null);
+      var page = firstPage;
+      final all = {for (final incident in page.items) incident.id: incident};
+      final seenCursors = <String>{};
+      while (widget.homeMode &&
+          page.cursor != null &&
+          mounted &&
+          version == generation &&
+          seenCursors.add(page.cursor!)) {
+        page = await fetch(page.cursor);
+        for (final incident in page.items) {
+          all[incident.id] = incident;
+        }
+      }
       if (mounted && version == generation) {
         setState(() {
           items = more
               ? {
                   for (final i in [...items, ...page.items]) i.id: i,
                 }.values.toList()
-              : page.items;
+              : all.values.toList();
           if (!widget.homeMode &&
               !widget.history &&
               !widget.alerts &&
@@ -235,7 +256,8 @@ class _ReportBrowserState extends State<ReportBrowser> {
     try {
       final data = await AppScope.of(context).api.request(
         'GET',
-        'businesses?lat=${center.latitude}&lng=${center.longitude}&radius_meters=$radius&limit=100',
+        'businesses?lat=${queryCenter.latitude}&lng=${queryCenter.longitude}'
+            '&radius_meters=${queryRadius.clamp(100, supportRadius)}&limit=100',
         authenticated: false,
       );
       if (mounted && version == generation) {
@@ -259,7 +281,7 @@ class _ReportBrowserState extends State<ReportBrowser> {
     try {
       final data = await AppScope.of(context).api.request(
         'GET',
-        'support/places?lat=${center.latitude}&lng=${center.longitude}&radius_meters=$supportRadius',
+        'support/places?lat=${queryCenter.latitude}&lng=${queryCenter.longitude}&radius_meters=$supportRadius',
         authenticated: false,
       );
       if (mounted && version == supportGeneration) {
@@ -301,8 +323,10 @@ class _ReportBrowserState extends State<ReportBrowser> {
     try {
       final position = await currentLocation();
       if (!mounted) return false;
+      if (widget.homeMode) focusedOnArrival = true;
       await acceptPosition(position);
       if (!mounted) return false;
+      unawaited(location?.start());
       setState(() {
         center = userPosition!;
         focusRequest++;
@@ -319,22 +343,21 @@ class _ReportBrowserState extends State<ReportBrowser> {
   Future<bool> acceptPosition(Position p) async {
     if (!mounted) return false;
     setState(() {
-      covered = null;
-      coverageError = null;
       userPosition = LatLng(p.latitude, p.longitude);
       userAccuracy = p.accuracy;
       positionTime = p.timestamp;
-      if (p.accuracy <= 250) {
+      if (p.accuracy <= 250 && !widget.homeMode) {
         center = userPosition!;
-        if (widget.homeMode && !focusedOnArrival) {
-          focusedOnArrival = true;
-          focusRequest++;
-        }
+      }
+      if (p.accuracy <= 250 && widget.homeMode && !focusedOnArrival) {
+        center = userPosition!;
+        focusedOnArrival = true;
+        focusRequest++;
       }
     });
-    if (p.accuracy <= 250) {
+    if (p.accuracy <= 250 && !widget.homeMode) {
       unawaited(
-        Future.wait([load(background: true), loadCoverage(p), loadDistrict(p)]),
+        Future.wait([load(background: true), loadCoverage(userPosition!)]),
       );
     }
     return true;
@@ -349,12 +372,38 @@ class _ReportBrowserState extends State<ReportBrowser> {
     });
     // Public nearby data may use this camera position. Proximity notifications
     // continue to require userPosition, accuracy and a fresh timestamp.
-    unawaited(load());
+    if (!widget.homeMode) unawaited(load());
     return true;
   }
 
-  Future<bool> loadDistrict(Position position) async {
-    final point = LatLng(position.latitude, position.longitude);
+  void viewportChanged(MapCamera camera, bool gesture) {
+    if (gesture) focusedOnArrival = true;
+    viewportTimer?.cancel();
+    viewportTimer = Timer(const Duration(milliseconds: 350), () {
+      if (!mounted) return;
+      final point = camera.center;
+      final bounds = camera.visibleBounds;
+      const distance = Distance();
+      final extent = [
+        distance(point, bounds.northEast),
+        distance(point, bounds.southWest),
+      ].reduce((a, b) => a > b ? a : b);
+      final meters = (extent * 1.08 / 100).ceil() * 100;
+      final visibleRadius = meters.clamp(300, 100000);
+      if (viewportCenter != null &&
+          distance(viewportCenter!, point) < visibleRadius * .04 &&
+          viewportRadius == visibleRadius) {
+        return;
+      }
+      viewportCenter = point;
+      viewportRadius = visibleRadius;
+      unawaited(load(background: true));
+      unawaited(loadDistrict(point));
+      unawaited(loadCoverage(point));
+    });
+  }
+
+  Future<bool> loadDistrict(LatLng point) async {
     if (resolvedPoint != null &&
         districtTime != null &&
         const Distance()(resolvedPoint!, point) < 150 &&
@@ -365,8 +414,6 @@ class _ReportBrowserState extends State<ReportBrowser> {
     final version = ++districtGeneration;
     if (mounted) {
       setState(() {
-        districtName = null;
-        provinceName = null;
         resolvedPoint = null;
         districtTime = null;
       });
@@ -374,7 +421,7 @@ class _ReportBrowserState extends State<ReportBrowser> {
     try {
       final result = await AppScope.of(context).api.request(
         'GET',
-        'geo/district?lat=${position.latitude}&lng=${position.longitude}',
+        'geo/district?lat=${point.latitude}&lng=${point.longitude}',
         authenticated: false,
       );
       final district = result['district'] as Map<String, dynamic>;
@@ -389,18 +436,27 @@ class _ReportBrowserState extends State<ReportBrowser> {
       });
       return true;
     } catch (_) {
+      if (mounted && version == districtGeneration) {
+        setState(() {
+          districtName = null;
+          provinceName = null;
+        });
+      }
       return false;
     }
   }
 
-  Future<bool> loadCoverage(Position position) async {
+  int coverageGeneration = 0;
+
+  Future<bool> loadCoverage(LatLng point) async {
+    final version = ++coverageGeneration;
     try {
       final data = await AppScope.of(context).api.request(
         'GET',
-        'support/coverage?lat=${position.latitude}&lng=${position.longitude}',
+        'support/coverage?lat=${point.latitude}&lng=${point.longitude}',
         authenticated: false,
       );
-      if (mounted && positionTime == position.timestamp) {
+      if (mounted && version == coverageGeneration) {
         setState(() {
           covered = data['covered'] as bool;
           coverageError = null;
@@ -408,7 +464,7 @@ class _ReportBrowserState extends State<ReportBrowser> {
       }
       return data['covered'] as bool;
     } catch (_) {
-      if (mounted && positionTime == position.timestamp) {
+      if (mounted && version == coverageGeneration) {
         setState(() {
           covered = null;
           coverageError = 'unavailable';
@@ -434,6 +490,7 @@ class _ReportBrowserState extends State<ReportBrowser> {
   @override
   void dispose() {
     refreshTimer?.cancel();
+    viewportTimer?.cancel();
     location?.dispose();
     super.dispose();
   }
@@ -457,14 +514,87 @@ class _ReportBrowserState extends State<ReportBrowser> {
     return true;
   }
 
-  Future<void> triggerCreate({String? categoryId, LatLng? initialPoint}) async {
-    if (widget.onCreateReport != null) {
-      await widget.onCreateReport!(
-        initialType: categoryId,
-        initialPoint: initialPoint ?? userPosition ?? center,
-      );
-      if (mounted) await load();
+  void selectTarget(MapTarget? target) {
+    setState(() {
+      selectedTarget = target;
+      detailsOpen = false;
+    });
+    if (target == null) widget.onCloseMapTarget?.call();
+  }
+
+  Future<void> chooseDistrict() async {
+    final api = AppScope.of(context).api;
+    final id = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => MapDistrictPicker(api: api),
+    );
+    if (!mounted || id == null) return;
+    if (id.isEmpty) {
+      await locate();
+      return;
     }
+    try {
+      final data = await api.request(
+        'GET',
+        'geo/district?ubigeo=${Uri.encodeQueryComponent(id)}',
+        authenticated: false,
+      );
+      if (!mounted) return;
+      final result = data['center'] as Map<String, dynamic>;
+      final district = data['district'] as Map<String, dynamic>;
+      selectTarget(null);
+      setState(() {
+        focusedOnArrival = true;
+        center = LatLng(
+          (result['latitude'] as num).toDouble(),
+          (result['longitude'] as num).toDouble(),
+        );
+        focusRequest++;
+        districtGeneration++;
+        districtName = district['name'] as String;
+        provinceName = district['province'] as String;
+        resolvedPoint = center;
+        districtTime = DateTime.now();
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No pudimos abrir ese distrito.')),
+      );
+    }
+  }
+
+  void openHelp() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.local_hospital_outlined),
+              title: const Text('Centros de ayuda cercanos'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                widget.onSelectSection?.call(3);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.phone_outlined),
+              title: const Text('Llamadas de emergencia'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                showEmergencyDialer();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -477,14 +607,28 @@ class _ReportBrowserState extends State<ReportBrowser> {
 
   Widget _buildHomeMapExperience(BuildContext context) {
     final app = AppScope.of(context);
+    final target = selectedTarget;
+    final targetReport = target?.incident;
+    final targetPlace = target?.support;
+    final targetBusiness = target?.businessPoint;
+    final notice =
+        error ??
+        (app.error != null ? 'No se pudo actualizar la conexión.' : null) ??
+        (covered == false ? 'Esta zona aún no tiene cobertura.' : null);
+    final footer = target != null
+        ? 136.0
+        : notice != null
+        ? 68.0
+        : 0.0;
     return Stack(
       children: [
         Positioned.fill(
           child: CommunityMap(
             fullScreen: true,
             focusRequest: focusRequest,
-            bottomObstruction: sheetExtent * MediaQuery.sizeOf(context).height,
-            topObstruction: MediaQuery.paddingOf(context).top + 132,
+            focusPoint: center,
+            topObstruction: MediaQuery.paddingOf(context).top + 64,
+            bottomObstruction: footer,
             userPositionFresh:
                 positionTime != null &&
                 DateTime.now().difference(positionTime!) <
@@ -493,151 +637,124 @@ class _ReportBrowserState extends State<ReportBrowser> {
             userPosition: userPosition ?? cachedPosition,
             incidents: [
               ...items,
-              if (selectedTarget?.incident != null &&
-                  !items.any((i) => i.id == selectedTarget!.id))
-                selectedTarget!.incident!,
+              if (targetReport != null &&
+                  !items.any((i) => i.id == targetReport.id))
+                targetReport,
             ],
             supportPlaces: [
               ...supportPlaces,
-              if (selectedTarget?.support != null &&
-                  !supportPlaces.any((p) => p.id == selectedTarget!.id))
-                selectedTarget!.support!,
+              if (targetPlace != null &&
+                  !supportPlaces.any((p) => p.id == targetPlace.id))
+                targetPlace,
             ],
-            businesses: businesses,
+            businesses: [
+              ...businesses,
+              if (targetBusiness != null &&
+                  !businesses.any((p) => p.id == targetBusiness.id))
+                targetBusiness,
+            ],
+            onViewportChanged: viewportChanged,
             onBackgroundTap: () {
-              if (selectedTarget == null) return;
-              setState(() => selectedTarget = null);
-              widget.onCloseMapTarget?.call();
+              if (target != null) selectTarget(null);
             },
-            onBusiness: (p) =>
-                setState(() => selectedTarget = MapTarget.business(p)),
-            target: selectedTarget?.point,
-            selectedId: selectedTarget?.id,
-            onSupport: (p) =>
-                setState(() => selectedTarget = MapTarget.place(p)),
-            onReport: (i) =>
-                setState(() => selectedTarget = MapTarget.report(i)),
+            onBusiness: (point) => selectTarget(MapTarget.business(point)),
+            target: widget.mapTarget?.id == target?.id ? target?.point : null,
+            selectedId: target?.id,
+            onSupport: (place) => selectTarget(MapTarget.place(place)),
+            onReport: (report) => selectTarget(MapTarget.report(report)),
           ),
         ),
         Positioned(
           top: 0,
-          left: 14,
-          right: 14,
+          left: 12,
+          right: 12,
           child: SafeArea(
             bottom: false,
             child: Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: MapGlassSurface(
-                neutral: true,
-                radius: 26,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    MapLocationHeader(
-                      embedded: true,
-                      account: app.account,
-                      district: districtName,
-                      province: provinceName,
-                      hasPosition: userPosition != null,
-                      onExplore: widget.onOpenDrawer,
-                      onProfile: widget.onOpenProfile,
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Divider(
-                        height: 1,
-                        thickness: .5,
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.onSurface.withValues(alpha: .1),
-                      ),
-                    ),
-                    MapCategoryFilters(
-                      embedded: true,
-                      selected: type,
-                      count: items.length,
-                      onChanged: (value) {
-                        setState(() => type = value);
-                        load(background: true);
-                      },
-                    ),
-                    const SizedBox(height: 4),
-                  ],
-                ),
+              child: MapLocationHeader(
+                account: app.account,
+                district: districtName,
+                province: provinceName,
+                hasPosition: userPosition != null,
+                onExplore: chooseDistrict,
+                onHelp: openHelp,
+                onProfile: widget.onOpenProfile,
               ),
             ),
           ),
         ),
-        Positioned(
-          left: 14,
-          top: MediaQuery.paddingOf(context).top + 132,
-          child: IconButton.filledTonal(
-            tooltip: 'Centros de ayuda cercanos',
-            icon: const Icon(Icons.local_hospital_outlined, size: 19),
-            style: IconButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.surface,
-              foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
-              minimumSize: const Size(40, 40),
-              fixedSize: const Size(40, 40),
-              padding: EdgeInsets.zero,
-              tapTargetSize: MaterialTapTargetSize.padded,
-            ),
-            onPressed: () => widget.onSelectSection?.call(3),
-          ),
-        ),
-        Positioned(
-          right: 14,
-          top: MediaQuery.paddingOf(context).top + 132,
-          child: _FloatingMapControlButton(
-            tooltip: 'Centrar en mi ubicación GPS',
-            icon: locating
-                ? Icons.hourglass_top_rounded
-                : Icons.my_location_rounded,
-            active: userPosition != null,
-            onTap: locating ? () {} : locate,
-          ),
-        ),
-        if (selectedTarget != null)
+        if (target != null && detailsOpen)
           MapTargetSheet(
             userPosition: userPosition,
-            key: ValueKey(selectedTarget!.id),
-            target: selectedTarget!,
-            onClose: () {
-              setState(() => selectedTarget = null);
-              widget.onCloseMapTarget?.call();
-            },
-          ),
-        if (selectedTarget == null)
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: NotificationListener<DraggableScrollableNotification>(
-              onNotification: (notification) {
-                if ((sheetExtent - notification.extent).abs() > .005) {
-                  setState(() => sheetExtent = notification.extent);
-                }
-                return false;
-              },
-              child: MapReportSheet(
-                onReport: (category) => triggerCreate(categoryId: category),
-                onEmergency: showEmergencyDialer,
-                children: [
-                  if (app.loading) const LinearProgressIndicator(minHeight: 2),
-                  if (app.error != null)
-                    MessageCard(
-                      'No se pudo actualizar la conexión.',
-                      error: true,
-                      onRetry: app.initialize,
+            key: ValueKey(target.id),
+            target: target,
+            onClose: () => selectTarget(null),
+          )
+        else
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 12,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: IconButton.filledTonal(
+                    tooltip: 'Centrar en mi ubicación GPS',
+                    onPressed: locating ? null : locate,
+                    icon: Icon(
+                      locating
+                          ? Icons.hourglass_top_rounded
+                          : Icons.my_location_rounded,
                     ),
-                  if (error != null)
-                    MessageCard(error!, error: true, onRetry: () => load()),
-                  if (userPosition == null)
-                    TextButton.icon(
-                      onPressed: locating ? null : locate,
-                      icon: const Icon(Icons.my_location_rounded),
-                      label: const Text('Activar mi ubicación'),
+                  ),
+                ),
+                if (target != null) ...[
+                  const SizedBox(height: 8),
+                  MapTargetPreview(
+                    target: target,
+                    onClose: () => selectTarget(null),
+                    onOpen: () => setState(() => detailsOpen = true),
+                  ),
+                ] else if (notice != null) ...[
+                  const SizedBox(height: 8),
+                  Material(
+                    color: Theme.of(context).colorScheme.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 12, right: 4),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              notice,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (error != null || app.error != null)
+                            IconButton(
+                              tooltip: 'Reintentar',
+                              onPressed: app.error == null
+                                  ? () => load()
+                                  : app.initialize,
+                              icon: const Icon(Icons.refresh_rounded),
+                            )
+                          else
+                            IconButton(
+                              tooltip: 'Cambiar distrito',
+                              onPressed: chooseDistrict,
+                              icon: const Icon(Icons.place_outlined),
+                            ),
+                        ],
+                      ),
                     ),
+                  ),
                 ],
-              ),
+              ],
             ),
           ),
       ],
@@ -770,46 +887,6 @@ class _ReportBrowserState extends State<ReportBrowser> {
               ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _FloatingMapControlButton extends StatelessWidget {
-  final String tooltip;
-  final IconData icon;
-  final bool active;
-
-  final VoidCallback onTap;
-  const _FloatingMapControlButton({
-    required this.tooltip,
-    required this.icon,
-    required this.active,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Theme.of(context).colorScheme.surface,
-      shape: const CircleBorder(),
-      elevation: 4,
-      shadowColor: Colors.black38,
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: Tooltip(
-          message: tooltip,
-          child: SizedBox(
-            width: 42,
-            height: 42,
-            child: Icon(
-              icon,
-              size: 20,
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
-          ),
-        ),
       ),
     );
   }

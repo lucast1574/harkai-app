@@ -318,14 +318,14 @@ void main() {
       await tester.tap(find.text('Comunidad').last);
       await settle();
       await capture('02-comunidad');
-      await tester.tap(find.byTooltip('Explorar'));
-      await settle();
       await tester.tap(find.text('Mascotas').last);
       await settle();
       await capture('04-mascotas');
-      await tester.tap(find.byTooltip('Explorar'));
+      await tester.tap(find.text('Mapa'));
       await settle();
-      await tester.tap(find.text('Lugares de ayuda').first);
+      await tester.tap(find.byTooltip('Ayuda'));
+      await settle();
+      await tester.tap(find.text('Centros de ayuda cercanos'));
       await settle();
       await capture('05-ayuda');
       await tester.pumpWidget(wrap(const CreateReport(initialType: 'pet')));

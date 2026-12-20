@@ -91,6 +91,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Form(
       key: form,
       child: ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
         children: [
           Center(child: AccountAvatar(account: user, radius: 36)),

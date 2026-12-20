@@ -14,20 +14,20 @@ class CommunityScreen extends StatelessWidget {
       children: [
         const TabBar(
           tabs: [
-            Tab(text: 'Chat del distrito'),
             Tab(text: 'Alertas cercanas'),
+            Tab(text: 'Chat del distrito'),
           ],
         ),
         Expanded(
           child: TabBarView(
             children: [
-              const DistrictChat(),
               ReportBrowser(
                 title: 'Alertas cercanas',
                 initialRadius: 2000,
                 showMap: false,
                 onMapTarget: onMap,
               ),
+              const DistrictChat(),
             ],
           ),
         ),

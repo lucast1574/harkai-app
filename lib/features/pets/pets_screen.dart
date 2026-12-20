@@ -1,3 +1,4 @@
+import '../../shared/keyboard_exit.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 import '../../core/app_scope.dart';
@@ -178,12 +179,9 @@ class _PetsScreenState extends State<PetsScreen> {
                 },
               ),
               const SizedBox(height: 12),
-              TextField(
+              AppSearchField(
+                hint: 'Buscar por rasgos o zona',
                 onChanged: (v) => setState(() => search = v),
-                decoration: const InputDecoration(
-                  hintText: 'Buscar por rasgos o zona',
-                  prefixIcon: Icon(Icons.search_rounded),
-                ),
               ),
             ],
           ),
@@ -192,6 +190,7 @@ class _PetsScreenState extends State<PetsScreen> {
           child: RefreshIndicator(
             onRefresh: load,
             child: ListView.builder(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
               physics: const AlwaysScrollableScrollPhysics(),
               itemCount: results.length + 2,

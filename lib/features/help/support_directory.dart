@@ -1,3 +1,4 @@
+import '../../shared/keyboard_exit.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 import '../../core/app_scope.dart';
@@ -120,12 +121,9 @@ class _SupportDirectoryState extends State<SupportDirectory> {
                 },
               ),
               const SizedBox(height: 12),
-              TextField(
+              AppSearchField(
+                hint: 'Buscar un centro o una zona',
                 onChanged: (v) => setState(() => search = v),
-                decoration: const InputDecoration(
-                  hintText: 'Buscar un centro o una zona',
-                  prefixIcon: Icon(Icons.search_rounded),
-                ),
               ),
               const SizedBox(height: 8),
               SingleChildScrollView(
@@ -156,6 +154,7 @@ class _SupportDirectoryState extends State<SupportDirectory> {
           child: RefreshIndicator(
             onRefresh: load,
             child: ListView.builder(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               physics: const AlwaysScrollableScrollPhysics(),
               itemCount: items.length + 1,

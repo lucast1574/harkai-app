@@ -23,6 +23,8 @@ class CommunityMap extends StatefulWidget {
   final ValueChanged<Incident>? onReport;
   final ValueChanged<LatLng>? onPoint;
   final VoidCallback? onBackgroundTap;
+  final void Function(MapCamera, bool)? onViewportChanged;
+  final LatLng? focusPoint;
   final ValueChanged<LatLng>? onLongPressPoint;
   final bool fullScreen;
   final double initialZoom;
@@ -43,6 +45,8 @@ class CommunityMap extends StatefulWidget {
     this.onReport,
     this.onPoint,
     this.onBackgroundTap,
+    this.onViewportChanged,
+    this.focusPoint,
     this.onLongPressPoint,
     this.fullScreen = false,
     this.initialZoom = 13.5,
@@ -69,7 +73,12 @@ class _CommunityMapState extends State<CommunityMap> {
     _controller.fitCamera(
       CameraFit.coordinates(
         coordinates: [widget.userPosition!, widget.target!],
-        padding: EdgeInsets.fromLTRB(48, widget.topObstruction + 48, 48, 300),
+        padding: EdgeInsets.fromLTRB(
+          48,
+          widget.topObstruction + 24,
+          48,
+          widget.bottomObstruction + 24,
+        ),
         maxZoom: 17,
       ),
     );
@@ -77,7 +86,7 @@ class _CommunityMapState extends State<CommunityMap> {
 
   void focusOnUser() {
     _controller.move(
-      widget.userPosition ?? widget.center,
+      widget.focusPoint ?? widget.userPosition ?? widget.center,
       16.5,
       offset: Offset(0, (widget.topObstruction - widget.bottomObstruction) / 2),
     );
@@ -126,6 +135,8 @@ class _CommunityMapState extends State<CommunityMap> {
       options: MapOptions(
         initialCenter: widget.center,
         initialZoom: widget.initialZoom,
+        minZoom: widget.fullScreen ? 10 : null,
+        onPositionChanged: widget.onViewportChanged,
         onMapReady: () {
           _ready = true;
           if (widget.target != null) {
@@ -133,6 +144,7 @@ class _CommunityMapState extends State<CommunityMap> {
           } else if (widget.focusRequest > 0) {
             focusOnUser();
           }
+          widget.onViewportChanged?.call(_controller.camera, false);
         },
         onTap: (_, point) {
           if (widget.onPoint != null) {
@@ -147,7 +159,7 @@ class _CommunityMapState extends State<CommunityMap> {
       ),
       children: [
         MapBaseTiles(dark: Theme.of(context).brightness == Brightness.dark),
-        if (widget.incidents.isNotEmpty)
+        if (!widget.fullScreen && widget.incidents.isNotEmpty)
           Opacity(
             opacity: 0.72,
             child: CircleLayer(
@@ -281,15 +293,17 @@ class _CommunityMapState extends State<CommunityMap> {
                       alignment: Alignment.center,
                       children: [
                         Container(
-                          width: 26,
-                          height: 26,
+                          width: widget.selectedId == i.id ? 38 : 32,
+                          height: widget.selectedId == i.id ? 38 : 32,
                           decoration: BoxDecoration(
-                            color: visual.color.withValues(alpha: 0.68),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: visual.color.withValues(alpha: 0.85),
-                              width: 1,
+                            color: visual.color,
+                            borderRadius: const BorderRadius.only(
+                              topLeft: Radius.circular(10),
+                              topRight: Radius.circular(10),
+                              bottomLeft: Radius.circular(3),
+                              bottomRight: Radius.circular(10),
                             ),
+                            border: Border.all(color: brandText, width: 1.5),
                           ),
                           child: Center(
                             child: CategoryGlyph(
@@ -335,7 +349,7 @@ class _CommunityMapState extends State<CommunityMap> {
         ),
         Positioned(
           left: 8,
-          bottom: widget.fullScreen ? 116 : 6,
+          bottom: widget.bottomObstruction + 6,
           child: GestureDetector(
             onTap: () =>
                 launchUrl(Uri.parse('https://www.openstreetmap.org/copyright')),

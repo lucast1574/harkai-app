@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import '../../core/app_scope.dart';
+import '../../core/models.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets.dart';
 import '../location/location_service.dart';
@@ -22,6 +23,20 @@ class QuickReportSheet extends StatefulWidget {
     required this.category,
     this.getLocation = currentLocation,
   });
+  static Future<Incident?> show(
+    BuildContext context, {
+    required String category,
+    Future<Position> Function() getLocation = currentLocation,
+  }) => showModalBottomSheet<Incident>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    isDismissible: false,
+    enableDrag: false,
+    builder: (_) =>
+        QuickReportSheet(category: category, getLocation: getLocation),
+  );
+
   @override
   State<QuickReportSheet> createState() => _QuickReportSheetState();
 }
@@ -185,7 +200,12 @@ class _QuickReportSheetState extends State<QuickReportSheet> {
     final visual = categoryVisual(_classifier!.type ?? widget.category);
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     return PopScope(
-      canPop: !busy && !voiceBusy,
+      canPop: !busy && !voiceBusy && !keyboardVisible,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && keyboardVisible) {
+          FocusManager.instance.primaryFocus?.unfocus();
+        }
+      },
       child: SafeArea(
         child: Padding(
           padding: EdgeInsets.only(

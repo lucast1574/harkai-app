@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:latlong2/latlong.dart';
 import '../../core/app_scope.dart';
 import '../../core/theme.dart';
 import '../../shared/widgets.dart';
@@ -7,10 +6,11 @@ import '../account/profile_screen.dart';
 import '../auth/login_screen.dart';
 import '../reports/quick_report_sheet.dart';
 import '../reports/report_categories.dart';
-import '../../core/models.dart';
 import '../reports/report_browser.dart';
 import '../reports/report_repository.dart';
 import 'app_destinations.dart';
+import 'app_navigation_bar.dart';
+import '../reports/map_report_sheet.dart';
 import '../business/business_directory.dart';
 import '../business/business_point.dart';
 import '../map/map_target.dart';
@@ -25,9 +25,9 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  final scaffold = GlobalKey<ScaffoldState>();
   int section = 0;
   MapTarget? mapTarget;
+  bool reportFlowOpen = false;
   void showOnMap(MapTarget target) {
     setState(() {
       mapTarget = target;
@@ -51,10 +51,6 @@ class _AppShellState extends State<AppShell> {
   }
 
   void handleBack() {
-    if (scaffold.currentState?.isDrawerOpen == true) {
-      scaffold.currentState?.closeDrawer();
-      return;
-    }
     if (sectionHistory.isNotEmpty) {
       setState(() => section = sectionHistory.removeLast());
     } else if (section != 0) {
@@ -77,7 +73,7 @@ class _AppShellState extends State<AppShell> {
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
               ),
             ),
-            for (final index in [2, 3])
+            for (final index in [2, 3, 5])
               ListTile(
                 leading: Icon(AppDestinations.entries[index].$1),
                 title: Text(AppDestinations.entries[index].$2),
@@ -105,28 +101,32 @@ class _AppShellState extends State<AppShell> {
     return mounted && app.account != null;
   }
 
-  Future<bool> create({String? initialType, LatLng? initialPoint}) async {
-    if (AppScope.of(context).account == null) {
-      await login();
-      if (mounted && AppScope.of(context).account != null) selectSection(0);
-      return false;
-    }
-    final category = crimeTypes.contains(initialType)
-        ? 'crime'
-        : initialType ?? 'crime';
-    final report = await showModalBottomSheet<Incident>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (_) => QuickReportSheet(category: category),
-    );
-    if (mounted && report != null) {
+  Future<void> create({String? initialType}) async {
+    if (reportFlowOpen) return;
+    reportFlowOpen = true;
+    try {
+      final category =
+          initialType ??
+          await showModalBottomSheet<String>(
+            context: context,
+            isScrollControlled: true,
+            useSafeArea: true,
+            showDragHandle: true,
+            builder: (_) => const MapReportSheet(),
+          );
+      if (category == null || !mounted || !await login() || !mounted) return;
+      final report = await QuickReportSheet.show(
+        context,
+        category: crimeTypes.contains(category) ? 'crime' : category,
+      );
+      if (!mounted || report == null) return;
+      showOnMap(MapTarget.report(report));
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Reporte publicado en tu ubicación.')),
       );
+    } finally {
+      reportFlowOpen = false;
     }
-    return true;
   }
 
   Future<void> openProfileOrLogin() async {
@@ -145,7 +145,7 @@ class _AppShellState extends State<AppShell> {
       },
     ),
     3 => SupportDirectory(onMap: showOnMap),
-    4 => BusinessDirectory(own: true, onMap: showOnMap),
+    4 => BusinessDirectory(onMap: showOnMap),
     5 => const ProfileScreen(),
     _ => homeMap(),
   };
@@ -154,10 +154,8 @@ class _AppShellState extends State<AppShell> {
     mapTarget: mapTarget,
     onCloseMapTarget: () => setState(() => mapTarget = null),
     homeMode: true,
-    onOpenDrawer: () => selectSection(0),
     onOpenProfile: openProfileOrLogin,
     onSelectSection: selectSection,
-    onCreateReport: create,
   );
 
   @override
@@ -222,7 +220,6 @@ class _AppShellState extends State<AppShell> {
         if (!didPop) handleBack();
       },
       child: Scaffold(
-        key: scaffold,
         appBar: isHomeMap
             ? null
             : AppBar(
@@ -275,38 +272,10 @@ class _AppShellState extends State<AppShell> {
                         child: page(),
                       ),
               ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: switch (section) {
-            0 => 0,
-            5 => 0,
-            3 => 0,
-            2 => 2,
-            4 => 3,
-            _ => 1,
-          },
-          onDestinationSelected: (index) => selectSection([0, 1, 2, 4][index]),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.map_outlined),
-              selectedIcon: Icon(Icons.map_rounded),
-              label: 'Mapa',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.view_agenda_outlined),
-              selectedIcon: Icon(Icons.view_agenda_rounded),
-              label: 'Comunidad',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.pets_outlined),
-              selectedIcon: Icon(Icons.pets_rounded),
-              label: 'Mascotas',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.add_business_outlined),
-              selectedIcon: Icon(Icons.add_business_rounded),
-              label: 'Negocios',
-            ),
-          ],
+        bottomNavigationBar: AppNavigationBar(
+          section: section,
+          onSelect: selectSection,
+          onReport: create,
         ),
       ),
     );

@@ -1,3 +1,4 @@
+import '../../shared/harkai_wordmark.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/theme.dart';
@@ -109,20 +110,12 @@ class _LaunchExperienceState extends State<LaunchExperience>
                                 opacity: reducedMotion ? 1 : title,
                                 child: const Column(
                                   children: [
-                                    Text(
-                                      'harkai',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 38,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: -1.3,
-                                      ),
-                                    ),
+                                    HarkaiWordmark(size: 38),
                                     SizedBox(height: 12),
                                     Text(
                                       'Tu comunidad, cerca.',
                                       style: TextStyle(
-                                        color: Color(0xffb5c7d6),
+                                        color: brandMuted,
                                         fontSize: 15,
                                       ),
                                     ),

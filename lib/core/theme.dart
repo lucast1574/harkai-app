@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
-const navy = Color(0xff011935);
-const deepNavy = Color(0xff001f3f);
+const navy = Color(0xff071b30);
+const brandText = Color(0xffedf4f7);
+const brandMuted = Color(0xffa7b7c7);
+const deepNavy = Color(0xff0b2537);
 const green = Color(0xff57d463);
 const promotionAmber = Color(0xffe6b86a);
 
@@ -163,36 +165,33 @@ class CategoryGlyph extends StatelessWidget {
 
 ThemeData appTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
-  final surface = dark ? const Color(0xff0f2537) : Colors.white;
-  final scaffoldBg = dark ? const Color(0xff071526) : const Color(0xfff1f5f9);
+  final surface = dark ? const Color(0xff0a2033) : Colors.white;
+  final scaffoldBg = dark ? const Color(0xff071b30) : const Color(0xffedf4f7);
   return ThemeData(
     useMaterial3: true,
     focusColor: Colors.transparent,
     brightness: brightness,
-    fontFamily: 'Roboto',
     colorScheme:
         ColorScheme.fromSeed(
           seedColor: green,
           brightness: brightness,
-          primary: dark ? green : const Color(0xff16794b),
+          primary: dark ? green : const Color(0xff1b6937),
           secondary: green,
           surface: surface,
         ).copyWith(
           surfaceContainerLowest: scaffoldBg,
           surfaceContainerLow: surface,
           surfaceContainer: dark
-              ? const Color(0xff152d40)
-              : const Color(0xfff1f5f9),
+              ? const Color(0xff142f3c)
+              : const Color(0xffedf4f7),
           surfaceContainerHigh: dark
-              ? const Color(0xff1b354a)
+              ? const Color(0xff1a394a)
               : const Color(0xffe8eef4),
           surfaceContainerHighest: dark
-              ? const Color(0xff233f55)
+              ? const Color(0xff214254)
               : const Color(0xffdfe7ef),
-          onSurface: dark ? const Color(0xffedf3f8) : navy,
-          onSurfaceVariant: dark
-              ? const Color(0xffafc1ce)
-              : const Color(0xff526477),
+          onSurface: dark ? brandText : navy,
+          onSurfaceVariant: dark ? brandMuted : const Color(0xff4f6375),
           primaryContainer: dark
               ? const Color(0xff183d36)
               : const Color(0xffdcf5e4),
@@ -201,13 +200,13 @@ ThemeData appTheme(Brightness brightness) {
       backgroundColor: surface,
       surfaceTintColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
     ),
     scaffoldBackgroundColor: scaffoldBg,
     appBarTheme: AppBarTheme(
       backgroundColor: navy,
-      foregroundColor: Colors.white,
+      foregroundColor: brandText,
       elevation: 0,
       centerTitle: false,
     ),
@@ -216,11 +215,11 @@ ThemeData appTheme(Brightness brightness) {
       fillColor: WidgetStateColor.resolveWith(
         (states) => dark
             ? (states.contains(WidgetState.focused)
-                  ? const Color(0xff203b50)
-                  : const Color(0xff193246))
+                  ? const Color(0xff153b40)
+                  : const Color(0xff0b2537))
             : (states.contains(WidgetState.focused)
-                  ? const Color(0xffe4edf5)
-                  : const Color(0xfff1f5f9)),
+                  ? const Color(0xffdcedef)
+                  : const Color(0xffedf4f7)),
       ),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
@@ -257,9 +256,9 @@ ThemeData appTheme(Brightness brightness) {
       color: surface,
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(14),
         side: BorderSide(
-          color: dark ? const Color(0xff1e3a52) : const Color(0xffe2e8f0),
+          color: dark ? const Color(0xff233d50) : const Color(0xffd6e2e9),
         ),
       ),
     ),

@@ -4,7 +4,6 @@ import 'core/app_controller.dart';
 import 'core/app_scope.dart';
 import 'core/theme.dart';
 import 'features/navigation/app_shell.dart';
-import 'features/notifications/notification_gate.dart';
 import 'features/splash/launch_experience.dart';
 
 Future<void> main() async {
@@ -42,9 +41,7 @@ class HarkaiApp extends StatelessWidget {
               : theme == 'light'
               ? ThemeMode.light
               : ThemeMode.system,
-          home: const LaunchExperience(
-            child: NotificationGate(child: AppShell()),
-          ),
+          home: const LaunchExperience(child: AppShell()),
         );
       },
     ),

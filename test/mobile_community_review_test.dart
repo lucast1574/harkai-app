@@ -198,6 +198,9 @@ void main() {
           wrap(CommunityScreen(onMap: (_) {}), 'Comunidad'),
         );
         await tester.pumpAndSettle();
+        expect(find.text('Alertas cercanas'), findsOneWidget);
+        await tester.tap(find.text('Chat del distrito'));
+        await tester.pumpAndSettle();
         expect(find.byType(DistrictChat), findsOneWidget);
         expect(find.text(messages.first['body']!), findsOneWidget);
         await screenshot('community');

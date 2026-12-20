@@ -41,8 +41,41 @@ class SlowGps extends GeolocatorPlatform {
   }
 }
 
+class DeniedGps extends GeolocatorPlatform {
+  int requests = 0;
+
+  @override
+  Future<LocationPermission> checkPermission() async =>
+      LocationPermission.denied;
+
+  @override
+  Future<LocationPermission> requestPermission() async {
+    requests++;
+    return LocationPermission.denied;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('opening the map does not request location permission', () async {
+    final original = GeolocatorPlatform.instance;
+    final provider = DeniedGps();
+    GeolocatorPlatform.instance = provider;
+    final location = ForegroundLocation(
+      onPosition: (_) async => true,
+      onError: (_) => false,
+    );
+    try {
+      expect(await location.start(), false);
+      expect(provider.requests, 0);
+      expect(await location.start(requestPermission: true), false);
+      expect(provider.requests, 1);
+    } finally {
+      location.dispose();
+      GeolocatorPlatform.instance = original;
+    }
+  });
+
   test(
     'cached camera and live updates do not wait for a slow GPS request',
     () async {

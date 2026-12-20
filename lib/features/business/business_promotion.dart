@@ -73,6 +73,7 @@ class _BusinessPromotionState extends State<BusinessPromotion> {
     body: Form(
       key: form,
       child: ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.all(24),
         children: [
           const Icon(Icons.local_offer_outlined, size: 44),
@@ -86,26 +87,21 @@ class _BusinessPromotionState extends State<BusinessPromotion> {
             'Puedes añadir una oferta o un código opcional. Se mostrará en tu punto y en los avisos a los vecinos que se acerquen.',
           ),
           const SizedBox(height: 24),
-          TextFormField(
+          AppField(
             controller: offer,
             enabled: !busy,
             maxLength: 160,
-            maxLines: 3,
-            decoration: const InputDecoration(
-              labelText: 'Oferta (opcional)',
-              hintText: 'Por ejemplo: 15 % en tu primera visita',
-            ),
+            lines: 3,
+            label: 'Oferta (opcional)',
+            hint: 'Por ejemplo: 15 % en tu primera visita',
           ),
-          const SizedBox(height: 12),
-          TextFormField(
+          AppField(
             controller: code,
             enabled: !busy,
             maxLength: 32,
-            textCapitalization: TextCapitalization.characters,
-            decoration: const InputDecoration(
-              labelText: 'Código de descuento (opcional)',
-              hintText: 'Por ejemplo: VECINOS15',
-            ),
+            capitalization: TextCapitalization.characters,
+            label: 'Código de descuento (opcional)',
+            hint: 'Por ejemplo: VECINOS15',
             validator: (v) =>
                 v != null &&
                     v.trim().isNotEmpty &&

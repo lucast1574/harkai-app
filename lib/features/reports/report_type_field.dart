@@ -43,7 +43,14 @@ class ReportTypeField extends StatelessWidget {
           },
           onChanged: enabled ? classifier.selectType : null,
         ),
-        const SizedBox(height: 12),
+        if (classifier.manualType != null)
+          TextButton.icon(
+            onPressed: enabled ? () => classifier.selectType('') : null,
+            icon: const Icon(Icons.close_rounded, size: 16),
+            label: const Text('Quitar selección manual'),
+          )
+        else
+          const SizedBox(height: 12),
         Semantics(
           liveRegion: true,
           child: Text(

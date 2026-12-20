@@ -29,6 +29,49 @@ Future<Position> location() async => Position(
 );
 
 void main() {
+  testWidgets('tapping the map outside the report preserves the draft', (
+    tester,
+  ) async {
+    final controller = AppController(
+      ApiClient(transport: MockClient((_) async => http.Response('{}', 200))),
+    );
+    addTearDown(controller.dispose);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpWidget(
+      AppScope(
+        controller: controller,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => QuickReportSheet.show(
+                  context,
+                  category: 'crime',
+                  getLocation: location,
+                ),
+                child: const Text('Abrir formulario'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Abrir formulario'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'Humo en el parque',
+    );
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    await tester.pump();
+    await tester.tapAt(const Offset(8, 8));
+    tester.view.viewInsets = const FakeViewPadding();
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(find.byType(QuickReportSheet), findsOneWidget);
+    expect(find.text('Humo en el parque'), findsOneWidget);
+  });
+
   for (final brightness in [Brightness.dark, Brightness.light]) {
     testWidgets('report form adapts type and dismisses keyboard in $brightness', (
       tester,

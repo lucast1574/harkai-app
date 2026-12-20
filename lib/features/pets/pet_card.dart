@@ -17,59 +17,65 @@ class PetCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final photo = incident.mediaId;
     return Card(
-      margin: const EdgeInsets.symmetric(vertical: 6),
+      margin: const EdgeInsets.symmetric(vertical: 8),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onOpen,
+        focusColor: colors.primaryContainer,
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              DirectoryPhoto(
-                url: incident.mediaId == null
-                    ? null
-                    : '${ApiClient.baseUrl}/v1/media/${incident.mediaId}',
-                fallback: Icons.pets_outlined,
-                label: 'Foto del aviso de mascota',
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      incident.description,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        height: 1.4,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      incident.status == 'resolved'
-                          ? 'Caso resuelto'
-                          : incident.verificationLabel,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      '${incident.district ?? incident.city ?? 'Ver ubicación'} · A ${nearbyDistanceLabel(const Distance()(origin, LatLng(incident.latitude, incident.longitude)))}',
-                      maxLines: 2,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+              if (photo != null && photo.isNotEmpty) ...[
+                DirectoryPhoto(
+                  url: '${ApiClient.baseUrl}/v1/media/$photo',
+                  width: double.infinity,
+                  height: 168,
+                  fallback: Icons.pets_outlined,
+                  label: 'Foto del aviso de mascota',
                 ),
+                const SizedBox(height: 12),
+              ],
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          incident.description,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          incident.status == 'resolved'
+                              ? 'Caso resuelto'
+                              : incident.verificationLabel,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${incident.district ?? incident.city ?? 'Ver ubicación'} · A ${nearbyDistanceLabel(const Distance()(origin, LatLng(incident.latitude, incident.longitude)))}',
+                          maxLines: 2,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right_rounded, size: 20),
+                ],
               ),
-              const Icon(Icons.chevron_right_rounded, size: 20),
             ],
           ),
         ),

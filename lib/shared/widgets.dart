@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'keyboard_exit.dart';
 
 class PageHeading extends StatelessWidget {
   final String title, description;
@@ -28,7 +29,9 @@ class AppField extends StatelessWidget {
   final TextEditingController controller;
   final TextInputType? keyboard;
   final String? Function(String?)? validator;
-  final bool obscure, readOnly;
+  final bool obscure, readOnly, enabled;
+  final String? hint;
+  final TextCapitalization capitalization;
   final int lines;
   final int? maxLength;
   final Iterable<String>? autofillHints;
@@ -40,6 +43,9 @@ class AppField extends StatelessWidget {
     this.validator,
     this.obscure = false,
     this.readOnly = false,
+    this.enabled = true,
+    this.hint,
+    this.capitalization = TextCapitalization.none,
     this.lines = 1,
     this.maxLength,
     this.autofillHints,
@@ -47,19 +53,31 @@ class AppField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 16),
-    child: TextFormField(
-      controller: controller,
+    child: KeyboardExit(
+      enabled: enabled && !readOnly,
       decoration: InputDecoration(
         labelText: label,
+        hintText: hint,
         alignLabelWithHint: lines > 1,
       ),
-      obscureText: obscure,
-      keyboardType: keyboard,
-      validator: validator,
-      maxLines: lines,
-      maxLength: maxLength,
-      readOnly: readOnly,
-      autofillHints: autofillHints,
+      builder: (focus, decoration) => TextFormField(
+        focusNode: focus,
+        enabled: enabled,
+        textCapitalization: capitalization,
+        controller: controller,
+        onTapOutside: (_) => focus.unfocus(),
+        textInputAction: lines > 1
+            ? TextInputAction.newline
+            : TextInputAction.done,
+        decoration: decoration,
+        obscureText: obscure,
+        keyboardType: keyboard ?? (lines > 1 ? TextInputType.multiline : null),
+        validator: validator,
+        maxLines: lines,
+        maxLength: maxLength,
+        readOnly: readOnly,
+        autofillHints: autofillHints,
+      ),
     ),
   );
 }

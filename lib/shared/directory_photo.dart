@@ -4,11 +4,14 @@ class DirectoryPhoto extends StatelessWidget {
   final String? url;
   final IconData fallback;
   final String label;
+  final double width, height;
   const DirectoryPhoto({
     super.key,
     this.url,
     required this.fallback,
     required this.label,
+    this.width = 88,
+    this.height = 96,
   });
   @override
   Widget build(BuildContext context) {
@@ -22,13 +25,13 @@ class DirectoryPhoto extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: SizedBox(
-        width: 88,
-        height: 96,
+        width: width,
+        height: height,
         child: url?.isNotEmpty == true
             ? Image.network(
                 url!,
                 fit: BoxFit.cover,
-                cacheWidth: 352,
+                cacheWidth: width.isFinite ? 352 : 896,
                 semanticLabel: label,
                 loadingBuilder: (context, image, progress) =>
                     progress == null ? image : placeholder,

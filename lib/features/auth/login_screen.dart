@@ -1,3 +1,4 @@
+import '../../shared/harkai_wordmark.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../core/app_scope.dart';
@@ -103,7 +104,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     SizedBox(height: 8),
                     Text(
                       'Estamos preparando tu cuenta',
-                      style: TextStyle(color: Color(0xffb5c7d6)),
+                      style: TextStyle(color: brandMuted),
                     ),
                   ],
                 ),
@@ -111,6 +112,8 @@ class _LoginScreenState extends State<LoginScreen> {
             )
           : SafeArea(
               child: ListView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.fromLTRB(22, 8, 22, 32),
                 children: [
                   Row(
@@ -126,21 +129,12 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      const Text(
-                        'harkai',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 30,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
+                      const HarkaiWordmark(size: 30),
                     ],
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    register
-                        ? 'Tu comunidad empieza contigo'
-                        : 'Bienvenido a tu zona',
+                    register ? 'Crea tu cuenta' : 'Entra a tu comunidad',
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 26,
@@ -151,7 +145,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 6),
                   const Text(
                     'Usa la misma cuenta en la app móvil y en panel.harkai.lat.',
-                    style: TextStyle(color: Color(0xffb5c7d6), fontSize: 14),
+                    style: TextStyle(color: brandMuted, fontSize: 14),
                   ),
                   const SizedBox(height: 22),
                   Card(
