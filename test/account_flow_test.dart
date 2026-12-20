@@ -114,7 +114,7 @@ void main() {
     expect(app.account?.id, 'user');
     expect(tester.takeException(), isNull);
   });
-  testWidgets('login replaces form with loading and recovers after an error', (
+  testWidgets('login keeps the form and restores access after an error', (
     tester,
   ) async {
     final pending = Completer<http.Response>();
@@ -138,13 +138,58 @@ void main() {
     await tester.ensureVisible(find.text('Ingresar'));
     await tester.tap(find.text('Ingresar'));
     await tester.pump();
-    expect(find.byType(TextFormField), findsNothing);
-    expect(find.text('Entrando a tu comunidad'), findsOneWidget);
+    expect(find.byType(TextFormField), findsNWidgets(2));
+    expect(find.text('Ingresando…'), findsOneWidget);
+    expect(
+      tester.widget<TextFormField>(find.byType(TextFormField).first).enabled,
+      isFalse,
+    );
     pending.complete(http.Response('{"error":{"code":"unauthorized"}}', 401));
     await tester.pumpAndSettle();
-    expect(find.byType(TextFormField), findsNWidgets(2));
+    final emailField = tester.widget<TextFormField>(
+      find.byType(TextFormField).first,
+    );
+    expect(emailField.enabled, isTrue);
+    expect(emailField.controller?.text, 'lucas@example.com');
     expect(tester.takeException(), isNull);
   });
+  testWidgets(
+    'registration keeps the keyboard exit reachable on a small phone',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        AppScope(
+          controller: AppController(ApiClient()),
+          child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            home: const LoginScreen(),
+          ),
+        ),
+      );
+      final createAccount = find.text('Crear una cuenta');
+      await tester.ensureVisible(createAccount);
+      await tester.tap(createAccount);
+      await tester.pumpAndSettle();
+      final password = find.byType(TextFormField).last;
+      await tester.enterText(password, 'una frase larga');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      final done = find.byTooltip('Listo');
+      await tester.ensureVisible(done);
+      await tester.tap(done);
+      await tester.pumpAndSettle();
+      expect(done, findsNothing);
+      expect(
+        tester.widget<TextFormField>(password).controller?.text,
+        'una frase larga',
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
   testWidgets(
     'profile keeps personal details collapsed and compact settings visible',
     (tester) async {

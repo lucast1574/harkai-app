@@ -1,24 +1,31 @@
-import '../../shared/harkai_wordmark.dart';
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
+
 import '../../core/app_scope.dart';
 import '../../core/theme.dart';
+import '../../shared/harkai_wordmark.dart';
 import '../../shared/widgets.dart';
 import 'google_login.dart';
 
+enum _LoginMethod { email, google }
+
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
+
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends State<LoginScreen> {
   final form = GlobalKey<FormState>();
-  final email = TextEditingController(),
-      password = TextEditingController(),
-      name = TextEditingController();
-  bool register = false, busy = false;
+  final email = TextEditingController();
+  final password = TextEditingController();
+  final name = TextEditingController();
+  bool register = false;
+  _LoginMethod? pending;
   String? error;
+
   @override
   void dispose() {
     email.dispose();
@@ -27,261 +34,292 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  Future<bool> submit({bool google = false}) async {
-    if (busy) return false;
-    if (!google && !form.currentState!.validate()) return false;
-    FocusManager.instance.primaryFocus?.unfocus();
+  void switchMode() {
+    FocusScope.of(context).unfocus();
     setState(() {
-      busy = true;
+      register = !register;
+      error = null;
+    });
+    form.currentState?.clearError();
+  }
+
+  Future<void> submit(_LoginMethod method) async {
+    if (pending != null) return;
+    FocusScope.of(context).unfocus();
+    if (method == _LoginMethod.email && !form.currentState!.validate()) return;
+
+    setState(() {
+      pending = method;
       error = null;
     });
     final app = AppScope.of(context);
     try {
-      if (google) {
-        String? photo;
-        final token = await googleIdentityToken(
-          onPhoto: (value) => photo = value,
-        );
-        await app.exchangeGoogle(token, photoUrl: photo);
-      } else {
-        await app.login(
-          email: email.text.trim(),
-          password: password.text,
-          name: register ? name.text.trim() : null,
-        );
+      switch (method) {
+        case _LoginMethod.google:
+          String? photo;
+          final token = await googleIdentityToken(
+            onPhoto: (value) => photo = value,
+          );
+          await app.exchangeGoogle(token, photoUrl: photo);
+        case _LoginMethod.email:
+          await app.login(
+            email: email.text.trim(),
+            password: password.text,
+            name: register ? name.text.trim() : null,
+          );
       }
-      if (mounted) {
-        setState(() => busy = false);
-        await WidgetsBinding.instance.endOfFrame;
-        if (mounted) Navigator.pop(context, true);
-      }
-      return true;
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
-      return false;
-    } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() {
+          pending = null;
+          error = e.toString();
+        });
+      }
+      return;
+    }
+
+    if (!mounted) return;
+    setState(() => pending = null);
+    // Allow PopScope to register that the completed route can close.
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.pop(context, true);
     }
   }
 
+  String? validatePassword(String? value) {
+    if (value == null || value.isEmpty) return 'Escribe tu contraseña.';
+    if (register) {
+      final bytes = utf8.encode(value).length;
+      if (bytes < 12 || bytes > 72) {
+        return 'Usa una contraseña de 12 a 72 bytes.';
+      }
+    }
+    return null;
+  }
+
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !busy,
-    child: Scaffold(
-      backgroundColor: navy,
-      appBar: AppBar(
-        backgroundColor: navy,
-        foregroundColor: Colors.white,
-        leading: IconButton(
-          tooltip: 'Volver',
-          onPressed: busy ? null : () => Navigator.pop(context),
-          icon: const Icon(Icons.arrow_back_rounded, color: green),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final busy = pending != null;
+    final googleAvailable =
+        AppScope.of(context).capabilities['google_auth'] == true;
+
+    return PopScope(
+      canPop: !busy,
+      child: Scaffold(
+        backgroundColor: theme.brightness == Brightness.dark
+            ? navy
+            : colors.surface,
+        appBar: AppBar(
+          backgroundColor: navy,
+          scrolledUnderElevation: 0,
+          foregroundColor: brandText,
+          automaticallyImplyLeading: false,
+          excludeHeaderSemantics: true,
+          title: TextButton.icon(
+            style: TextButton.styleFrom(foregroundColor: brandText),
+            onPressed: busy ? null : () => Navigator.maybePop(context),
+            icon: const Icon(Icons.arrow_back_rounded, size: 20),
+            label: const Text('Volver'),
+          ),
+          actions: [
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 24),
+              child: Row(
+                children: [
+                  Image.asset('assets/images/logo.png', width: 28, height: 28),
+                  const SizedBox(width: 8),
+                  const HarkaiWordmark(size: 24),
+                ],
+              ),
+            ),
+          ],
         ),
-      ),
-      body: busy
-          ? const SafeArea(
-              child: Center(
+        body: SafeArea(
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 416),
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SizedBox(
-                      width: 34,
-                      height: 34,
-                      child: CircularProgressIndicator(
-                        color: green,
-                        strokeWidth: 3,
+                    _LoginIntro(register: register),
+                    const SizedBox(height: 24),
+                    Form(
+                      key: form,
+                      child: AutofillGroup(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (register)
+                              AppField(
+                                key: const ValueKey('name'),
+                                label: 'Tu nombre',
+                                controller: name,
+                                enabled: !busy,
+                                capitalization: TextCapitalization.words,
+                                autofillHints: const [AutofillHints.name],
+                                maxLength: 80,
+                                validator: (value) =>
+                                    (value?.trim().length ?? 0) < 2
+                                    ? 'Escribe al menos dos caracteres.'
+                                    : null,
+                              ),
+                            AppField(
+                              key: const ValueKey('email'),
+                              label: 'Correo electrónico',
+                              controller: email,
+                              enabled: !busy,
+                              keyboard: TextInputType.emailAddress,
+                              autofillHints: const [AutofillHints.email],
+                              validator: (value) =>
+                                  RegExp(
+                                    r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                                  ).hasMatch(value?.trim() ?? '')
+                                  ? null
+                                  : 'Revisa tu correo.',
+                            ),
+                            AppField(
+                              key: const ValueKey('password'),
+                              label: 'Contraseña',
+                              controller: password,
+                              enabled: !busy,
+                              obscure: true,
+                              autofillHints: [
+                                register
+                                    ? AutofillHints.newPassword
+                                    : AutofillHints.password,
+                              ],
+                              validator: validatePassword,
+                            ),
+                            if (error case final message?)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 16),
+                                child: Semantics(
+                                  liveRegion: true,
+                                  child: Text(
+                                    message,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: colors.error,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            FilledButton(
+                              onPressed: busy
+                                  ? null
+                                  : () => submit(_LoginMethod.email),
+                              child: Text(
+                                pending == _LoginMethod.email
+                                    ? (register
+                                          ? 'Creando cuenta…'
+                                          : 'Ingresando…')
+                                    : (register ? 'Crear cuenta' : 'Ingresar'),
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    SizedBox(height: 24),
-                    Text(
-                      'Entrando a tu comunidad',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
+                    if (googleAvailable) ...[
+                      const SizedBox(height: 16),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: colors.onSurface,
+                          side: BorderSide(
+                            color: colors.onSurfaceVariant.withValues(
+                              alpha: 0.4,
+                            ),
+                          ),
+                        ),
+                        onPressed: busy
+                            ? null
+                            : () => submit(_LoginMethod.google),
+                        icon: Image.asset(
+                          'assets/images/google_logo.png',
+                          width: 20,
+                          height: 20,
+                        ),
+                        label: Text(
+                          pending == _LoginMethod.google
+                              ? 'Conectando con Google…'
+                              : 'Continuar con Google',
+                          textAlign: TextAlign.center,
+                        ),
                       ),
-                    ),
-                    SizedBox(height: 8),
-                    Text(
-                      'Estamos preparando tu cuenta',
-                      style: TextStyle(color: brandMuted),
+                    ],
+                    const SizedBox(height: 24),
+                    Center(
+                      child: TextButton(
+                        onPressed: busy ? null : switchMode,
+                        child: Text(
+                          register ? 'Ya tengo una cuenta' : 'Crear una cuenta',
+                        ),
+                      ),
                     ),
                   ],
                 ),
               ),
-            )
-          : SafeArea(
-              child: ListView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(22, 8, 22, 32),
-                children: [
-                  Row(
-                    children: [
-                      Image.asset(
-                        'assets/images/logo.png',
-                        width: 48,
-                        height: 48,
-                        errorBuilder: (_, _, _) => Image.asset(
-                          'assets/icon/icon.png',
-                          width: 44,
-                          height: 44,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      const HarkaiWordmark(size: 30),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    register ? 'Crea tu cuenta' : 'Entra a tu comunidad',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 26,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Usa la misma cuenta en la app móvil y en panel.harkai.lat.',
-                    style: TextStyle(color: brandMuted, fontSize: 14),
-                  ),
-                  const SizedBox(height: 22),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        children: [
-                          Form(
-                            key: form,
-                            child: AutofillGroup(
-                              child: Column(
-                                children: [
-                                  if (register)
-                                    AppField(
-                                      label: 'Tu nombre',
-                                      controller: name,
-                                      autofillHints: const [AutofillHints.name],
-                                      maxLength: 80,
-                                      validator: (v) =>
-                                          (v?.trim().length ?? 0) < 2
-                                          ? 'Escribe al menos dos caracteres.'
-                                          : null,
-                                    ),
-                                  AppField(
-                                    label: 'Correo electrónico',
-                                    controller: email,
-                                    keyboard: TextInputType.emailAddress,
-                                    autofillHints: const [AutofillHints.email],
-                                    validator: (v) =>
-                                        v == null ||
-                                            !RegExp(
-                                              r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
-                                            ).hasMatch(v.trim())
-                                        ? 'Revisa tu correo.'
-                                        : null,
-                                  ),
-                                  AppField(
-                                    label: 'Contraseña',
-                                    controller: password,
-                                    obscure: true,
-                                    autofillHints: [
-                                      register
-                                          ? AutofillHints.newPassword
-                                          : AutofillHints.password,
-                                    ],
-                                    validator: (v) =>
-                                        v == null ||
-                                            v.isEmpty ||
-                                            (register &&
-                                                (utf8.encode(v).length < 12 ||
-                                                    utf8.encode(v).length > 72))
-                                        ? 'Usa una contraseña de 12 a 72 bytes.'
-                                        : null,
-                                  ),
-                                  if (error != null)
-                                    MessageCard(error!, error: true),
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: FilledButton(
-                                      onPressed: busy ? null : submit,
-                                      child: Text(
-                                        busy
-                                            ? 'Un momento…'
-                                            : register
-                                            ? 'Crear cuenta'
-                                            : 'Ingresar',
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          TextButton(
-                            onPressed: busy
-                                ? null
-                                : () => setState(() {
-                                    register = !register;
-                                    error = null;
-                                  }),
-                            child: Text(
-                              register
-                                  ? 'Ya tengo una cuenta · Ingresar'
-                                  : '¿No tienes cuenta? Crear cuenta con correo',
-                            ),
-                          ),
-                          if (AppScope.of(
-                                context,
-                              ).capabilities['google_auth'] ==
-                              true) ...[
-                            const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 14),
-                              child: Row(
-                                children: [
-                                  Expanded(child: Divider()),
-                                  Padding(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                    ),
-                                    child: Text(
-                                      'o continúa con',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: Color(0xff64748b),
-                                      ),
-                                    ),
-                                  ),
-                                  Expanded(child: Divider()),
-                                ],
-                              ),
-                            ),
-                            SizedBox(
-                              width: double.infinity,
-                              child: OutlinedButton.icon(
-                                onPressed: busy
-                                    ? null
-                                    : () => submit(google: true),
-                                icon: Image.asset(
-                                  'assets/images/google_logo.png',
-                                  width: 20,
-                                  height: 20,
-                                  errorBuilder: (_, _, _) =>
-                                      const Icon(Icons.login, size: 18),
-                                ),
-                                label: const Text('Continuar con Google'),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
             ),
-    ),
-  );
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LoginIntro extends StatelessWidget {
+  const _LoginIntro({required this.register});
+
+  final bool register;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  register ? 'Crea tu cuenta' : 'Inicia sesión',
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                    color: colors.onSurface,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Para publicar reportes y conversar con tus vecinos.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 16),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: Image.asset(
+            'assets/images/login_barrio.webp',
+            width: 104,
+            height: 104,
+            fit: BoxFit.cover,
+            excludeFromSemantics: true,
+          ),
+        ),
+      ],
+    );
+  }
 }
