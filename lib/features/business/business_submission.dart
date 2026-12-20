@@ -38,10 +38,17 @@ class BusinessSummary extends StatelessWidget {
 
 class BusinessSubmission extends StatelessWidget {
   final String name;
-  const BusinessSubmission({super.key, required this.name});
+  final bool creating;
+  const BusinessSubmission({
+    super.key,
+    required this.name,
+    this.creating = false,
+  });
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Cambios enviados')),
+    appBar: AppBar(
+      title: Text(creating ? 'Negocio enviado' : 'Cambios enviados'),
+    ),
     body: SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(24),
@@ -52,16 +59,20 @@ class BusinessSubmission extends StatelessWidget {
           ),
           const SizedBox(height: 24),
           Text(
-            'Ya recibimos tus cambios',
+            creating ? 'Ya recibimos tu negocio' : 'Ya recibimos tus cambios',
             style: Theme.of(context).textTheme.headlineMedium,
           ),
           const SizedBox(height: 12),
           Text(
-            'Los cambios de $name están en revisión. Tu acceso se conserva.',
+            creating
+                ? '$name está en revisión.'
+                : 'Los cambios de $name están en revisión.',
           ),
           const SizedBox(height: 24),
-          const Text(
-            'Cuando lo aprobemos, aparecerá en el mapa. Las personas que se acerquen podrán recibir avisos según sus permisos de ubicación y notificaciones.',
+          Text(
+            creating
+                ? 'Si lo aprobamos, podrás hacer el pago único para publicarlo en el mapa desde Mis negocios.'
+                : 'Los cambios aprobados aparecerán en el mapa si tu negocio tiene acceso vigente.',
           ),
           const SizedBox(height: 32),
           FilledButton(

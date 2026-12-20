@@ -33,9 +33,19 @@ class BusinessPoint {
       data['billing_status'] == 'active' &&
       (data['payment_mode'] == 'free' ||
           (data['payment_mode'] == 'one_time' && data['paid_at'] != null));
-  String get accessLabel => data['payment_mode'] == 'free'
-      ? 'Acceso vigente'
-      : 'Pago único confirmado';
+  bool get canPurchase =>
+      data['moderation'] == 'approved' && data['billing_status'] == 'pending';
+  String get accessLabel {
+    if (!hasAccess) {
+      return canPurchase
+          ? 'Listo para publicar'
+          : (businessStates[data['billing_status']] ?? 'Pendiente');
+    }
+    return data['payment_mode'] == 'free'
+        ? 'Acceso vigente'
+        : 'Pago único confirmado';
+  }
+
   bool get enabled => data['enabled'] == true;
 }
 

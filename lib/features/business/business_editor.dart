@@ -12,9 +12,9 @@ import 'business_submission.dart';
 import 'business_editor_field.dart';
 
 class BusinessEditor extends StatefulWidget {
-  final BusinessPoint point;
+  final BusinessPoint? point;
   final Future<({String id, String name})?> Function(ImageSource)? photoPicker;
-  const BusinessEditor({super.key, required this.point, this.photoPicker});
+  const BusinessEditor({super.key, this.point, this.photoPicker});
   @override
   State<BusinessEditor> createState() => _BusinessEditorState();
 }
@@ -39,7 +39,7 @@ class _BusinessEditorState extends State<BusinessEditor> {
   ];
 
   String value(String key) => !detailsIncluded && optionalDetails.contains(key)
-      ? widget.point.data[key] as String? ?? ''
+      ? widget.point?.data[key] as String? ?? ''
       : fields[key]!.text.trim();
 
   void moveTo(int next, {bool? includeDetails}) {
@@ -67,13 +67,16 @@ class _BusinessEditorState extends State<BusinessEditor> {
   @override
   void initState() {
     super.initState();
-    final p = widget.point.data;
+    final point = widget.point;
+    final p = point?.data;
     for (final key in labels.keys) {
-      fields[key] = TextEditingController(text: p[key] as String? ?? '');
+      fields[key] = TextEditingController(text: p?[key] as String? ?? '');
     }
-    kind = p['kind'] as String;
-    media = p['media_id'] as String?;
-    position = LatLng(widget.point.latitude, widget.point.longitude);
+    if (point != null) {
+      kind = point.data['kind'] as String;
+      media = point.data['media_id'] as String?;
+      position = LatLng(point.latitude, point.longitude);
+    }
   }
 
   @override
@@ -159,9 +162,10 @@ class _BusinessEditorState extends State<BusinessEditor> {
       error = null;
     });
     try {
+      final point = widget.point;
       await AppScope.of(context).api.request(
-        'PUT',
-        'me/businesses/${widget.point.id}',
+        point == null ? 'POST' : 'PUT',
+        point == null ? 'me/businesses' : 'me/businesses/${point.id}',
         body: {
           for (final key in fields.keys) key: value(key),
           'kind': kind,
@@ -176,7 +180,10 @@ class _BusinessEditorState extends State<BusinessEditor> {
         final name = fields['name']!.text.trim();
         await Navigator.pushReplacement(
           context,
-          MaterialPageRoute(builder: (_) => BusinessSubmission(name: name)),
+          MaterialPageRoute(
+            builder: (_) =>
+                BusinessSubmission(name: name, creating: point == null),
+          ),
         );
       }
     } catch (e) {
@@ -195,7 +202,11 @@ class _BusinessEditorState extends State<BusinessEditor> {
         if (!didPop && !busy && step > 0) moveTo(step - 1);
       },
       child: Scaffold(
-        appBar: AppBar(title: Text('Editar negocio')),
+        appBar: AppBar(
+          title: Text(
+            widget.point == null ? 'Añadir negocio' : 'Editar negocio',
+          ),
+        ),
         bottomNavigationBar: keyboardVisible
             ? null
             : SafeArea(
@@ -230,7 +241,9 @@ class _BusinessEditorState extends State<BusinessEditor> {
                           busy
                               ? 'Guardando…'
                               : step == 3
-                              ? 'Guardar cambios'
+                              ? (widget.point == null
+                                    ? 'Enviar a revisión'
+                                    : 'Guardar cambios')
                               : 'Continuar',
                         ),
                       ),
@@ -277,7 +290,9 @@ class _BusinessEditorState extends State<BusinessEditor> {
                       Text(
                         step == 1
                             ? 'Este paso es opcional. Puedes añadir más información o continuar sin completarlo.'
-                            : 'Edita tu negocio sin un nuevo cobro. Revisaremos los cambios antes de mostrarlos en el mapa.',
+                            : widget.point == null
+                            ? 'Envía tu negocio a revisión. Si lo aprobamos, podrás publicarlo en el mapa con un pago único.'
+                            : 'Revisaremos los cambios antes de mostrarlos en el mapa.',
                       ),
                       const SizedBox(height: 20),
                       Text(

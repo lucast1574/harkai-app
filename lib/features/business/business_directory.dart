@@ -7,6 +7,7 @@ import '../map/map_target.dart';
 import 'business_point.dart';
 import 'business_editor.dart';
 import 'business_promotion.dart';
+import 'business_store_purchase.dart';
 
 class BusinessDirectory extends StatefulWidget {
   final bool own;
@@ -21,11 +22,51 @@ class _BusinessDirectoryState extends State<BusinessDirectory> {
   String? error, cursor;
   bool busy = false, started = false;
   String? loadedOwner;
+  BusinessStorePurchase? purchase;
+
+  void syncPurchase(String? owner) {
+    final app = AppScope.of(context);
+    final platform = businessStorePlatform;
+    final available =
+        widget.own &&
+        owner != null &&
+        platform != null &&
+        app.capabilities['business_${platform}_payments'] == true;
+    if (!available || loadedOwner != owner) {
+      purchase?.dispose();
+      purchase = null;
+    }
+    if (available && purchase == null) {
+      purchase = BusinessStorePurchase(
+        api: app.api,
+        platform: platform,
+        onDelivered: load,
+      )..addListener(purchaseChanged);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) purchase?.connect();
+      });
+    }
+  }
+
+  void purchaseChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    purchase?.dispose();
+    super.dispose();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final owner = AppScope.of(context).account?.id;
-    if (!started || (widget.own && loadedOwner != owner)) {
+    final hadPurchase = purchase != null;
+    syncPurchase(owner);
+    if (!started ||
+        (widget.own &&
+            (loadedOwner != owner || hadPurchase != (purchase != null)))) {
       started = true;
       loadedOwner = owner;
       items = [];
@@ -54,7 +95,7 @@ class _BusinessDirectoryState extends State<BusinessDirectory> {
         setState(() {
           final next = (page['items'] as List)
               .map((p) => BusinessPoint(p as Map<String, dynamic>))
-              .where((p) => !widget.own || p.hasAccess)
+              .where((p) => !widget.own || purchase != null || p.hasAccess)
               .toList();
           items = more ? [...items, ...next] : next;
           cursor = page['next_cursor'] as String?;
@@ -67,8 +108,8 @@ class _BusinessDirectoryState extends State<BusinessDirectory> {
     }
   }
 
-  Future<void> edit(BusinessPoint point) async {
-    if (!point.hasAccess) return;
+  Future<void> edit([BusinessPoint? point]) async {
+    if (purchase == null && point?.hasAccess != true) return;
     await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => BusinessEditor(point: point)),
@@ -146,6 +187,7 @@ class _BusinessDirectoryState extends State<BusinessDirectory> {
         ],
       );
     }
+    final checkout = purchase;
     return RefreshIndicator(
       onRefresh: load,
       child: ListView(
@@ -158,10 +200,26 @@ class _BusinessDirectoryState extends State<BusinessDirectory> {
           const SizedBox(height: 8),
           Text(
             widget.own
-                ? 'Administra tus negocios con acceso vigente: actualiza sus datos, ofertas y disponibilidad.'
+                ? checkout == null
+                      ? 'Administra tus negocios con acceso vigente: actualiza sus datos, ofertas y disponibilidad.'
+                      : 'Envía un negocio a revisión y publícalo en el mapa con un pago único.'
                 : 'Descubre negocios de tu zona y consulta los tuyos.',
           ),
           const SizedBox(height: 16),
+          if (checkout != null) ...[
+            FilledButton.icon(
+              onPressed: busy || checkout.busy ? null : () => edit(),
+              icon: const Icon(Icons.add_business_outlined),
+              label: const Text('Añadir negocio'),
+            ),
+            const SizedBox(height: 16),
+            if (checkout.message case final message?) MessageCard(message),
+            if (checkout.canRetry)
+              TextButton(
+                onPressed: checkout.retry,
+                child: const Text('Reintentar verificación'),
+              ),
+          ],
           if (!widget.own)
             Padding(
               padding: const EdgeInsets.only(bottom: 16),
@@ -198,7 +256,26 @@ class _BusinessDirectoryState extends State<BusinessDirectory> {
                         ? edit(p)
                         : widget.onMap?.call(MapTarget.business(p)),
                   ),
-                  if (widget.own)
+                  if (checkout != null && p.canPurchase)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: checkout.product == null
+                          ? TextButton(
+                              onPressed: checkout.busy
+                                  ? null
+                                  : checkout.connect,
+                              child: const Text('Consultar precio'),
+                            )
+                          : FilledButton(
+                              onPressed: checkout.canBuy && !busy
+                                  ? () => checkout.buy(p.id)
+                                  : null,
+                              child: Text(
+                                'Publicar · ${checkout.product!.price}',
+                              ),
+                            ),
+                    ),
+                  if (widget.own && p.hasAccess)
                     TextButton.icon(
                       onPressed: () async {
                         await Navigator.push(
@@ -212,7 +289,7 @@ class _BusinessDirectoryState extends State<BusinessDirectory> {
                       icon: const Icon(Icons.local_offer_outlined),
                       label: const Text('Oferta y código de descuento'),
                     ),
-                  if (widget.own)
+                  if (widget.own && p.hasAccess)
                     SwitchListTile(
                       title: Text(
                         p.enabled ? 'Punto habilitado' : 'Punto pausado',
@@ -229,7 +306,9 @@ class _BusinessDirectoryState extends State<BusinessDirectory> {
           if (!busy && items.isEmpty && error == null)
             MessageCard(
               widget.own
-                  ? 'No tienes negocios con acceso vigente asociados a esta cuenta.'
+                  ? checkout == null
+                        ? 'No tienes negocios con acceso vigente asociados a esta cuenta.'
+                        : 'Todavía no tienes negocios registrados.'
                   : 'No hay negocios promocionados en esta zona.',
             ),
           if (cursor != null)
