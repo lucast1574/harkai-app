@@ -153,6 +153,24 @@ void main() {
     expect(emailField.controller?.text, 'lucas@example.com');
     expect(tester.takeException(), isNull);
   });
+  testWidgets('Google is listed before Apple and email', (tester) async {
+    final app = AppController(ApiClient());
+    app.capabilities.addAll({'google_auth': true, 'apple_auth': true});
+    await tester.pumpWidget(
+      AppScope(
+        controller: app,
+        child: MaterialApp(
+          theme: appTheme(Brightness.dark),
+          home: const LoginScreen(),
+        ),
+      ),
+    );
+    final google = tester.getTopLeft(find.text('Continuar con Google'));
+    final apple = tester.getTopLeft(find.text('Continuar con Apple'));
+    final email = tester.getTopLeft(find.byType(TextFormField).first);
+    expect(google.dy, lessThan(apple.dy));
+    expect(apple.dy, lessThan(email.dy));
+  });
   testWidgets(
     'registration keeps the keyboard exit reachable on a small phone',
     (tester) async {

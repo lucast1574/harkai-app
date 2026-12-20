@@ -139,15 +139,17 @@ class AppController extends ChangeNotifier {
       name == null ? 'auth/login' : 'auth/register',
       body: {'email': email, 'password': password, 'name': ?name},
     );
-    await api.save(session);
-    account = Account.fromJson(session['user'] as Map<String, dynamic>);
-    await restorePhoto();
-    error = null;
-    notifyListeners();
-    if (capabilities['push_notifications'] == true) {
-      unawaited(notifications.restore());
-    }
-    return account!;
+    return _completeLogin(session);
+  }
+
+  Future<Account> exchangeApple(String ticket, String verifier) async {
+    final session = await api.request(
+      'POST',
+      'auth/apple',
+      body: {'ticket': ticket, 'verifier': verifier},
+      authenticated: false,
+    );
+    return _completeLogin(session);
   }
 
   Future<Account> exchangeGoogle(String token, {String? photoUrl}) async {
@@ -156,6 +158,13 @@ class AppController extends ChangeNotifier {
       'auth/google',
       body: {'id_token': token},
     );
+    return _completeLogin(session, photoUrl: photoUrl);
+  }
+
+  Future<Account> _completeLogin(
+    Map<String, dynamic> session, {
+    String? photoUrl,
+  }) async {
     await api.save(session);
     account = Account.fromJson(session['user'] as Map<String, dynamic>);
     final photo = Uri.tryParse(photoUrl ?? '');

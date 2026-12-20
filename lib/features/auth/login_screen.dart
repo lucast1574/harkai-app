@@ -6,9 +6,10 @@ import '../../core/app_scope.dart';
 import '../../core/theme.dart';
 import '../../shared/harkai_wordmark.dart';
 import '../../shared/widgets.dart';
+import 'apple_login.dart';
 import 'google_login.dart';
 
-enum _LoginMethod { email, google }
+enum _LoginMethod { email, google, apple }
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -61,6 +62,14 @@ class _LoginScreenState extends State<LoginScreen> {
             onPhoto: (value) => photo = value,
           );
           await app.exchangeGoogle(token, photoUrl: photo);
+        case _LoginMethod.apple:
+          final credential = await appleSignIn(app.api);
+          if (!mounted) return;
+          if (credential == null) {
+            setState(() => pending = null);
+            return;
+          }
+          await app.exchangeApple(credential.ticket, credential.verifier);
         case _LoginMethod.email:
           await app.login(
             email: email.text.trim(),
@@ -105,6 +114,12 @@ class _LoginScreenState extends State<LoginScreen> {
     final busy = pending != null;
     final googleAvailable =
         AppScope.of(context).capabilities['google_auth'] == true;
+    final appleAvailable =
+        AppScope.of(context).capabilities['apple_auth'] == true;
+    final socialButtonStyle = OutlinedButton.styleFrom(
+      foregroundColor: colors.onSurface,
+      side: BorderSide(color: colors.onSurfaceVariant.withValues(alpha: 0.4)),
+    );
 
     return PopScope(
       canPop: !busy,
@@ -165,6 +180,47 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                     const SizedBox(height: 24),
+                    if (googleAvailable)
+                      OutlinedButton.icon(
+                        style: socialButtonStyle,
+                        onPressed: busy
+                            ? null
+                            : () => submit(_LoginMethod.google),
+                        icon: Image.asset(
+                          'assets/images/google_logo.png',
+                          width: 20,
+                          height: 20,
+                        ),
+                        label: Text(
+                          pending == _LoginMethod.google
+                              ? 'Conectando con Google…'
+                              : 'Continuar con Google',
+                        ),
+                      ),
+                    if (googleAvailable && appleAvailable)
+                      const SizedBox(height: 12),
+                    if (appleAvailable)
+                      OutlinedButton.icon(
+                        style: socialButtonStyle,
+                        onPressed: busy
+                            ? null
+                            : () => submit(_LoginMethod.apple),
+                        icon: const Icon(Icons.apple, size: 22),
+                        label: Text(
+                          pending == _LoginMethod.apple
+                              ? 'Conectando con Apple…'
+                              : 'Continuar con Apple',
+                        ),
+                      ),
+                    if (googleAvailable || appleAvailable)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        child: Text(
+                          'O continúa con correo',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ),
                     Form(
                       key: form,
                       child: AutofillGroup(
@@ -242,33 +298,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
-                    if (googleAvailable) ...[
-                      const SizedBox(height: 16),
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: colors.onSurface,
-                          side: BorderSide(
-                            color: colors.onSurfaceVariant.withValues(
-                              alpha: 0.4,
-                            ),
-                          ),
-                        ),
-                        onPressed: busy
-                            ? null
-                            : () => submit(_LoginMethod.google),
-                        icon: Image.asset(
-                          'assets/images/google_logo.png',
-                          width: 20,
-                          height: 20,
-                        ),
-                        label: Text(
-                          pending == _LoginMethod.google
-                              ? 'Conectando con Google…'
-                              : 'Continuar con Google',
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    ],
                     const SizedBox(height: 24),
                     Center(
                       child: TextButton(
