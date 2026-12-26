@@ -169,11 +169,16 @@ class _CommunityMapState extends State<CommunityMap> {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final map = FlutterMap(
       mapController: _controller,
       options: MapOptions(
         initialCenter: widget.center,
         initialZoom: widget.initialZoom,
+        backgroundColor: dark
+            ? const Color(0xff142f3c)
+            : const Color(0xfff2efe9),
+        maxZoom: 19,
         minZoom: widget.fullScreen ? 10 : null,
         onPositionChanged: widget.onViewportChanged,
         onMapReady: () {
@@ -198,7 +203,7 @@ class _CommunityMapState extends State<CommunityMap> {
             : (_, point) => widget.onLongPressPoint!(point),
       ),
       children: [
-        MapBaseTiles(dark: Theme.of(context).brightness == Brightness.dark),
+        MapBaseTiles(dark: dark),
         if (!widget.fullScreen && widget.incidents.isNotEmpty)
           Opacity(
             opacity: 0.72,
@@ -220,10 +225,16 @@ class _CommunityMapState extends State<CommunityMap> {
             polylines: [
               Polyline(
                 points: route!.points,
-                color: const Color(0xff007e66),
-                strokeWidth: 5,
-                borderColor: Colors.white,
-                borderStrokeWidth: 2,
+                color: dark ? const Color(0xff51e5b5) : const Color(0xff00775f),
+                strokeWidth: 6,
+                borderColor: dark ? const Color(0xff08352f) : Colors.white,
+                borderStrokeWidth: 3,
+              ),
+              Polyline(
+                points: route!.points,
+                color: dark ? const Color(0xff075346) : const Color(0xffbaffea),
+                strokeWidth: 2.5,
+                pattern: const StrokePattern.dotted(spacingFactor: 7),
               ),
             ],
           ),

@@ -255,11 +255,13 @@ void main() {
       await tester.pump();
       await tester.pump();
       final layer = tester.widget<PolylineLayer>(find.byType(PolylineLayer));
-      expect(layer.polylines.single.points, [
-        user,
-        const LatLng(-12.04, -77.041),
-        target,
-      ]);
+      expect(layer.polylines, hasLength(2));
+      for (final line in layer.polylines) {
+        expect(line.points, [user, const LatLng(-12.04, -77.041), target]);
+      }
+      final tiles = tester.widgetList<TileLayer>(find.byType(TileLayer));
+      expect(tiles.map((t) => t.maxNativeZoom), [12, 19]);
+      expect(tiles.last.minZoom, 13);
       expect(find.text('220 m · 3 min a pie'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },

@@ -43,12 +43,24 @@ class _StreetTiles extends StatelessWidget {
   const _StreetTiles();
 
   @override
-  Widget build(BuildContext context) => TileLayer(
-    urlTemplate: '${ApiClient.baseUrl}/v1/geo/tiles/{z}/{x}/{y}.png',
-    maxNativeZoom: 19,
-    userAgentPackageName: 'com.lucast.harkai',
-    panBuffer: 0,
-    keepBuffer: 3,
-    tileDisplay: const TileDisplay.instantaneous(),
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      // Retain the district while the street tiles for a new zoom arrive.
+      _tiles(maxNativeZoom: 12),
+      _tiles(minZoom: 13, maxNativeZoom: 19),
+    ],
   );
+
+  TileLayer _tiles({double minZoom = 0, required int maxNativeZoom}) =>
+      TileLayer(
+        urlTemplate: '${ApiClient.baseUrl}/v1/geo/tiles/{z}/{x}/{y}.png',
+        minZoom: minZoom,
+        maxNativeZoom: maxNativeZoom,
+        evictErrorTileStrategy: EvictErrorTileStrategy.notVisible,
+        userAgentPackageName: 'com.lucast.harkai',
+        panBuffer: 0,
+        keepBuffer: 3,
+        tileDisplay: const TileDisplay.instantaneous(),
+      );
 }
