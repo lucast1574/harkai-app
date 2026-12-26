@@ -216,25 +216,51 @@ void main() {
   });
 
   testWidgets(
-    'a directory destination draws a reference line on the primary map',
+    'the primary map draws every street vertex for a directory destination',
     (tester) async {
       const user = LatLng(-12.04, -77.04), target = LatLng(-12.041, -77.041);
+      final api = ApiClient(
+        transport: MockClient((request) async {
+          expect(request.url.path, '/v1/geo/walk');
+          return http.Response(
+            jsonEncode({
+              'geometry': {
+                'coordinates': [
+                  [-77.04, -12.04],
+                  [-77.041, -12.04],
+                  [-77.041, -12.041],
+                ],
+              },
+              'distanceMeters': 220,
+              'durationSeconds': 168,
+            }),
+            200,
+          );
+        }),
+      );
       await tester.pumpWidget(
-        const MaterialApp(
-          home: SizedBox(
-            height: 700,
-            child: CommunityMap(
+        AppScope(
+          controller: AppController(api),
+          child: const MaterialApp(
+            home: CommunityMap(
               center: user,
               userPosition: user,
               target: target,
               initialZoom: 16,
+              fullScreen: true,
             ),
           ),
         ),
       );
       await tester.pump();
+      await tester.pump();
       final layer = tester.widget<PolylineLayer>(find.byType(PolylineLayer));
-      expect(layer.polylines.single.points, [user, target]);
+      expect(layer.polylines.single.points, [
+        user,
+        const LatLng(-12.04, -77.041),
+        target,
+      ]);
+      expect(find.text('220 m · 3 min a pie'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );

@@ -1,3 +1,5 @@
+import '../../core/app_scope.dart';
+import 'walking_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -64,20 +66,47 @@ class _CommunityMapState extends State<CommunityMap> {
   final MapController _controller = MapController();
   bool _ready = false;
 
+  WalkingRoute? route;
+  LatLng? requestedFrom;
+  int request = 0;
+  bool failed = false;
+
+  Future<void> updateRoute() async {
+    final from = widget.userPosition;
+    final to = widget.target;
+    final id = ++request;
+    requestedFrom = from;
+    route = null;
+    failed = false;
+    if (from == null || to == null || !widget.userPositionFresh) return;
+    final api = context
+        .getInheritedWidgetOfExactType<AppScope>()!
+        .notifier!
+        .api;
+    try {
+      final result = await WalkingRoute.load(api, from, to);
+      if (!mounted || request != id) return;
+      setState(() => route = result);
+      focusTarget();
+    } catch (_) {
+      if (mounted && request == id) setState(() => failed = true);
+    }
+  }
+
   void focusTarget() {
     if (widget.target == null) return;
-    if (widget.userPosition == null) {
+    if (widget.userPosition == null || !widget.userPositionFresh) {
       _controller.move(widget.target!, 16.5);
       return;
     }
     _controller.fitCamera(
       CameraFit.coordinates(
-        coordinates: [widget.userPosition!, widget.target!],
+        coordinates: [widget.userPosition!, ...?route?.points, widget.target!],
         padding: EdgeInsets.fromLTRB(
           48,
           widget.topObstruction + 24,
           48,
-          widget.bottomObstruction + 24,
+          widget.bottomObstruction + 88,
         ),
         maxZoom: 17,
       ),
@@ -92,15 +121,25 @@ class _CommunityMapState extends State<CommunityMap> {
     );
   }
 
+  bool needsRoute(CommunityMap oldWidget) {
+    if (oldWidget.target != widget.target) return true;
+    if (widget.target == null) return false;
+    if (oldWidget.userPositionFresh != widget.userPositionFresh) return true;
+    final origin = requestedFrom;
+    final now = widget.userPosition;
+    if (origin == null || now == null) return origin != now;
+    return const Distance()(origin, now) >= 50;
+  }
+
   @override
   void didUpdateWidget(covariant CommunityMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_ready &&
-        widget.target != null &&
-        (oldWidget.target != widget.target ||
-            oldWidget.userPosition == null && widget.userPosition != null)) {
-      focusTarget();
-      return;
+    if (_ready && needsRoute(oldWidget)) {
+      updateRoute();
+      if (widget.target != null) {
+        focusTarget();
+        return;
+      }
     }
     if (_ready && oldWidget.focusRequest != widget.focusRequest) {
       focusOnUser();
@@ -140,6 +179,7 @@ class _CommunityMapState extends State<CommunityMap> {
         onMapReady: () {
           _ready = true;
           if (widget.target != null) {
+            updateRoute();
             focusTarget();
           } else if (widget.focusRequest > 0) {
             focusOnUser();
@@ -175,17 +215,19 @@ class _CommunityMapState extends State<CommunityMap> {
               }).toList(),
             ),
           ),
-        if (widget.target != null && widget.userPosition != null)
+        if (route != null)
           PolylineLayer(
             polylines: [
               Polyline(
-                points: [widget.userPosition!, widget.target!],
-                color: green,
-                strokeWidth: 4,
+                points: route!.points,
+                color: const Color(0xff007e66),
+                strokeWidth: 5,
+                borderColor: Colors.white,
+                borderStrokeWidth: 2,
               ),
             ],
           ),
-        if (widget.target != null)
+        if (widget.target != null && widget.selectedId == null)
           MarkerLayer(
             markers: [
               Marker(
@@ -347,6 +389,33 @@ class _CommunityMapState extends State<CommunityMap> {
               ),
           ],
         ),
+        if (widget.target != null && widget.fullScreen)
+          Positioned(
+            left: 12,
+            bottom: widget.bottomObstruction + 34,
+            child: IgnorePointer(
+              child: Material(
+                color: navy,
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  child: Text(
+                    route?.label ??
+                        (failed
+                            ? 'Ruta a pie no disponible'
+                            : !widget.userPositionFresh ||
+                                  widget.userPosition == null
+                            ? 'Actualiza tu ubicación para ver la ruta'
+                            : 'Calculando ruta…'),
+                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                  ),
+                ),
+              ),
+            ),
+          ),
         Positioned(
           left: 8,
           bottom: widget.bottomObstruction + 6,
@@ -360,7 +429,7 @@ class _CommunityMapState extends State<CommunityMap> {
                 borderRadius: BorderRadius.circular(6),
               ),
               child: const Text(
-                '© OpenStreetMap',
+                'Mapora · © OpenStreetMap',
                 style: TextStyle(fontSize: 10, color: Color(0xffe3eaf0)),
               ),
             ),

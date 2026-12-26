@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/api_client.dart';
 import 'package:flutter_map/flutter_map.dart';
 
 /// Tone only base tiles; reports, businesses and location keep their colors.
@@ -33,10 +34,8 @@ class MapBaseTiles extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tiles = TileLayer(
-      urlTemplate: const String.fromEnvironment(
-        'HARKAI_TILE_URL',
-        defaultValue: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-      ),
+      urlTemplate: '${ApiClient.baseUrl}/v1/geo/tiles/{z}/{x}/{y}',
+      maxNativeZoom: 19,
       userAgentPackageName: 'com.lucast.harkai',
     );
     return dark ? ColorFiltered(colorFilter: darkPalette, child: tiles) : tiles;

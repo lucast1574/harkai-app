@@ -630,6 +630,7 @@ class _ReportBrowserState extends State<ReportBrowser> {
             topObstruction: MediaQuery.paddingOf(context).top + 64,
             bottomObstruction: footer,
             userPositionFresh:
+                userAccuracy <= 250 &&
                 positionTime != null &&
                 DateTime.now().difference(positionTime!) <
                     const Duration(minutes: 2),
@@ -658,7 +659,7 @@ class _ReportBrowserState extends State<ReportBrowser> {
               if (target != null) selectTarget(null);
             },
             onBusiness: (point) => selectTarget(MapTarget.business(point)),
-            target: widget.mapTarget?.id == target?.id ? target?.point : null,
+            target: target?.point,
             selectedId: target?.id,
             onSupport: (place) => selectTarget(MapTarget.place(place)),
             onReport: (report) => selectTarget(MapTarget.report(report)),

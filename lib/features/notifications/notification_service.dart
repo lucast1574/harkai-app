@@ -98,7 +98,7 @@ class NotificationService {
     try {
       final saved = jsonDecode(raw) as Map<String, dynamic>;
       subscription = saved;
-      if (saved['user'] != currentUser()) return stop();
+      if (saved['user'] != currentUser()) return await stop();
       await setup();
       final settings = await FirebaseMessaging.instance
           .getNotificationSettings();
