@@ -54,6 +54,19 @@ void main() {
       expect(approximate.ready, false);
     },
   );
+  test('iOS can subscribe with precise foreground location', () {
+    const ios = DevicePermissions(
+      notifications: true,
+      gps: true,
+      precise: true,
+      background: false,
+      whileInUse: true,
+      batteryUnrestricted: true,
+    );
+    expect(ios.ready, isTrue);
+    expect(ios.background, isFalse);
+  });
+
   test('Settings shortcuts request the intended Android destination', () async {
     final calls = <String>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:geolocator/geolocator.dart';
 import '../../core/app_scope.dart';
 import '../location/location_service.dart';
 import 'device_permissions.dart';
+import 'alert_location.dart';
 
 class NotificationPermissions extends StatefulWidget {
   const NotificationPermissions({super.key});
@@ -43,30 +45,35 @@ class _NotificationPermissionsState extends State<NotificationPermissions>
     if (state == AppLifecycleState.resumed && !busy) load();
   }
 
-  Future<void> load() async {
+  Future<void> load({bool activate = false}) async {
     try {
       final status = await DevicePermissions.read();
       if (!mounted) return;
-      setState(() {
-        permissions = status;
-        error = null;
-      });
+      permissions = status;
+      error = null;
       final app = AppScope.of(context);
-      if (status.ready && app.account != null) {
-        if (!app.notifications.enabled) {
-          final p = await currentLocation();
-          await app.notifications.activate(p.latitude, p.longitude);
-        } else {
-          await app.notifications.tracking.start();
+      if (!status.ready || app.account == null) return;
+      final alerts = app.notifications;
+      if (alerts.enabled) {
+        if (!activate) {
+          await alerts.tracking.start();
+          return;
         }
+        if (!await alerts.restore()) throw StateError('registration failed');
+        return;
+      }
+      if (status.whileInUse && !activate) return;
+      final owner = app.account?.id;
+      final position = await currentLocation(interactive: false);
+      if (!mounted || app.account?.id != owner) return;
+      if (!await alerts.activate(position.latitude, position.longitude)) {
+        throw StateError('registration failed');
       }
     } catch (_) {
-      if (mounted) {
-        setState(
-          () => error =
-              'No se pudo comprobar la configuración. Vuelve a intentarlo.',
-        );
-      }
+      error =
+          'No se pudo confirmar el registro de alertas. Revisa tu conexión y vuelve a intentarlo.';
+    } finally {
+      if (mounted) setState(() {});
     }
   }
 
@@ -87,12 +94,12 @@ class _NotificationPermissionsState extends State<NotificationPermissions>
       status = await DevicePermissions.read();
       if (!status.gps) {
         await DevicePermissions.open('locationSettings');
-      } else if (!status.precise || !status.background) {
+      } else if (!status.locationAllowed) {
         await DevicePermissions.open('appSettings');
       } else if (!status.notifications) {
         await DevicePermissions.open('notificationSettings');
       } else {
-        await load();
+        await load(activate: true);
       }
     } catch (_) {
       if (mounted) {
@@ -104,6 +111,26 @@ class _NotificationPermissionsState extends State<NotificationPermissions>
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  String alertStatus(
+    bool signedIn,
+    bool ios,
+    bool registered,
+    AlertLocation tracking,
+  ) {
+    if (!signedIn) return 'Inicia sesión para recibir avisos por proximidad.';
+    if (ios && !registered) {
+      return 'Toca «Activar alertas» para registrar este iPhone.';
+    }
+    if (tracking.error != null) return tracking.error!;
+    final sync = tracking.lastSync;
+    if (tracking.running &&
+        sync != null &&
+        DateTime.now().difference(sync) < const Duration(minutes: 3)) {
+      return 'Tu ubicación se está actualizando para recibir avisos cercanos.';
+    }
+    return 'Esperando una ubicación precisa para actualizar tu zona.';
   }
 
   Widget setting(
@@ -151,6 +178,8 @@ class _NotificationPermissionsState extends State<NotificationPermissions>
   @override
   Widget build(BuildContext context) {
     final p = permissions;
+    final ios = defaultTargetPlatform == TargetPlatform.iOS;
+    final registered = AppScope.of(context).notifications.enabled;
     final content = SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         24,
@@ -169,14 +198,18 @@ class _NotificationPermissionsState extends State<NotificationPermissions>
             ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 12),
-          const Text(
-            'Harkai recopila tu ubicación precisa y la envía a sus servidores para avisarte de riesgos y eventos cercanos, y mostrarte promociones de negocios según tu cercanía. Esto funciona también en segundo plano, cuando no estás usando la app o tienes la pantalla bloqueada. Android mostrará un aviso mientras se actualiza tu zona. Puedes desactivar estos permisos en los ajustes del teléfono.',
-            style: TextStyle(fontSize: 13, height: 1.45),
+          Text(
+            ios
+                ? 'Harkai envía tu ubicación precisa para avisarte de reportes y promociones cercanas. Con «Al usar la app» recibirás alertas de tu última zona. Elige «Siempre» si quieres actualizarla también en segundo plano.'
+                : 'Harkai recopila tu ubicación precisa y la envía a sus servidores para avisarte de riesgos y eventos cercanos, y mostrarte promociones de negocios según tu cercanía. Esto funciona también en segundo plano, cuando no estás usando la app o tienes la pantalla bloqueada. Android mostrará un aviso mientras se actualiza tu zona. Puedes desactivar estos permisos en los ajustes del teléfono.',
+            style: const TextStyle(fontSize: 13, height: 1.45),
           ),
           const SizedBox(height: 10),
-          const Text(
-            'En Ajustes → Permisos → Ubicación, elige «Permitir siempre» y activa «Usar ubicación precisa».',
-            style: TextStyle(
+          Text(
+            ios
+                ? 'En Ajustes → Apps → Harkai, permite las notificaciones y la ubicación exacta.'
+                : 'En Ajustes → Permisos → Ubicación, elige «Permitir siempre» y activa «Usar ubicación precisa».',
+            style: const TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
               height: 1.4,
@@ -187,19 +220,10 @@ class _NotificationPermissionsState extends State<NotificationPermissions>
             builder: (context, _) {
               final app = AppScope.of(context);
               final tracking = app.notifications.tracking;
-              final fresh =
-                  tracking.lastSync != null &&
-                  DateTime.now().difference(tracking.lastSync!) <
-                      const Duration(minutes: 3);
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 child: Text(
-                  app.account == null
-                      ? 'Inicia sesión para recibir avisos por proximidad.'
-                      : tracking.error ??
-                            (tracking.running && fresh
-                                ? 'Tu ubicación se está actualizando para recibir avisos cercanos.'
-                                : 'Esperando una ubicación precisa para actualizar tu zona.'),
+                  alertStatus(app.account != null, ios, registered, tracking),
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.4,
@@ -225,7 +249,9 @@ class _NotificationPermissionsState extends State<NotificationPermissions>
             setting(
               Icons.route_outlined,
               'Ubicación todo el tiempo',
-              'Elige «Permitir siempre» en Android',
+              ios
+                  ? 'Opcional para actualizar tu zona con la app cerrada'
+                  : 'Elige «Permitir siempre» en Android',
               p.background,
               'appSettings',
             ),
@@ -258,13 +284,14 @@ class _NotificationPermissionsState extends State<NotificationPermissions>
               p.microphone,
               'requestMicrophone',
             ),
-            setting(
-              Icons.battery_saver_outlined,
-              'Uso de batería en segundo plano',
-              'Recomendado: permite Harkai sin restricciones',
-              p.batteryUnrestricted,
-              'batterySettings',
-            ),
+            if (!ios)
+              setting(
+                Icons.battery_saver_outlined,
+                'Uso de batería en segundo plano',
+                'Recomendado: permite Harkai sin restricciones',
+                p.batteryUnrestricted,
+                'batterySettings',
+              ),
           ],
           if (error != null)
             Padding(
@@ -282,6 +309,8 @@ class _NotificationPermissionsState extends State<NotificationPermissions>
               child: Text(
                 busy
                     ? 'Comprobando…'
+                    : ios && !registered
+                    ? 'Activar alertas'
                     : p?.ready == true
                     ? 'Comprobar seguimiento'
                     : 'Configurar permisos',

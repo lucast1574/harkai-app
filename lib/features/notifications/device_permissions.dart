@@ -10,6 +10,7 @@ class DevicePermissions {
       gps,
       precise,
       background,
+      whileInUse,
       batteryUnrestricted,
       camera,
       microphone;
@@ -20,9 +21,12 @@ class DevicePermissions {
     required this.gps,
     required this.precise,
     required this.background,
+    this.whileInUse = false,
     required this.batteryUnrestricted,
   });
-  bool get ready => notifications && gps && precise && background;
+  bool get locationAllowed => precise && (background || whileInUse);
+  bool get ready => notifications && gps && locationAllowed;
+
   static Future<DevicePermissions> read() async {
     if (Firebase.apps.isEmpty) await Firebase.initializeApp();
     final notification = await FirebaseMessaging.instance
@@ -43,6 +47,7 @@ class DevicePermissions {
             await Geolocator.getLocationAccuracy() ==
             LocationAccuracyStatus.precise,
         background: permission == LocationPermission.always,
+        whileInUse: permission == LocationPermission.whileInUse,
         batteryUnrestricted: true,
       );
     }
