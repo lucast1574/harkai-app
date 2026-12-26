@@ -33,11 +33,22 @@ class MapBaseTiles extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tiles = TileLayer(
-      urlTemplate: '${ApiClient.baseUrl}/v1/geo/tiles/{z}/{x}/{y}',
-      maxNativeZoom: 19,
-      userAgentPackageName: 'com.lucast.harkai',
-    );
+    const tiles = RepaintBoundary(child: _StreetTiles());
     return dark ? ColorFiltered(colorFilter: darkPalette, child: tiles) : tiles;
   }
+}
+
+// Keep the HTTP client alive across marker and GPS updates.
+class _StreetTiles extends StatelessWidget {
+  const _StreetTiles();
+
+  @override
+  Widget build(BuildContext context) => TileLayer(
+    urlTemplate: '${ApiClient.baseUrl}/v1/geo/tiles/{z}/{x}/{y}.png',
+    maxNativeZoom: 19,
+    userAgentPackageName: 'com.lucast.harkai',
+    panBuffer: 0,
+    keepBuffer: 3,
+    tileDisplay: const TileDisplay.instantaneous(),
+  );
 }
